@@ -37,6 +37,9 @@ before(async () => {
     parseArticlePage(fixture("portal-irs68.html"), "https://portal/irs68.aspx")!,
     // A revoked Portal page attached to an article DRE has in force, to exercise the conflict warning.
     { ...parseArticlePage(fixture("portal-irs2b.html"), "https://portal/irs2b.aspx")!, article: "1" },
+    // A Portal text that cites an amendment newer than DRE's version, and has its rate.
+    { article: "78-H", heading: "Dedução de IVA", notes: "", revoked: false, url: "https://portal/irs78h.aspx",
+      text: versions.filter((v) => v.article === "78-H").at(-1)!.text.replace("5 %", "10 %") + "\n(Redação da Lei n.º 50/2026, de 1 de agosto)" },
   ]);
   const civa = articlesOf(JSON.parse(fixture("civa-current.json")), "Diploma > Anexo IV");
   writeCode(db, "CIVA", civa, { name: "Código do IVA", legisId: "449902", url: "https://dre/civa", eli: "", consolidatedOn: "2026-05-20" });
@@ -214,5 +217,12 @@ test("get_article: a known error in DRE's consolidation is named, with its evide
   assert.match(text, /omits n\.º 7/);
   assert.match(text, /Decreto-Lei n\.º 33\/2025/);
   assert.match(text, /via eletrónica/); // n.º 7, from Portal
+  assert.doesNotMatch(text, /One of the two may be out of date/);
+});
+
+test("get_article: when DRE and Portal differ, the dates say which is behind", async () => {
+  const { text } = await call("get_article", { code: "CIRS", article: "78-H" });
+  assert.match(text, /Portal das Finanças differs/);
+  assert.match(text, /Portal cites Lei n\.º 50\/2026 \(2026-08-01\), newer than DRE's version \(Lei n\.º 82\/2023/);
   assert.doesNotMatch(text, /One of the two may be out of date/);
 });

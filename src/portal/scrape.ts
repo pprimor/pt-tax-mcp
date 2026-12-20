@@ -197,3 +197,50 @@ export async function scrapeCode(code: CodeSource, opts: { fetch?: typeof fetch;
   }
   return { articles: [...out.values()], paths };
 }
+
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+// A provenance note naming the law it comes from: "(Redação da Lei n.º 106/2017, de 4 de setembro)",
+// "(Redação da Lei n.º 7-A/2016 de 30 de março)", "(rectificado pela Declaração de Rectificação n.º 44-A/2008, de 13/08)".
+const CITED_AMENDMENT = new RegExp(
+  String.raw`(?:Reda(?:c?ç|c)[ãa]o|Aditad[oa]|Revoga[çc][ãa]o|Revogad[oa]|Rec?tificad[oa])[^\n()]{0,60}?` +
+    String.raw`((?:Lei|Decreto-Lei|D\.\s?L\.|Declara[çc][ãa]o de Rec?tifica[çc][ãa]o) n\.?º\s*[\dA-Z-]+\/(\d{4})(?:\/\d+)?),?\s*de\s*(\d{1,2})` +
+    String.raw`(?:\s*de\s*(${MONTHS.join("|")})|\/(\d{1,2}))`, "gi");
+
+/** The most recent amending law Portal das Finanças names in its provenance notes, with its date. */
+export function newestCitedAmendment(text: string): { law: string; date: string } | undefined {
+  let newest: { law: string; date: string } | undefined;
+  for (const m of text.matchAll(CITED_AMENDMENT)) {
+    const month = m[4] ? MONTHS.indexOf(m[4].toLowerCase()) + 1 : Number(m[5]);
+    const date = `${m[2]}-${String(month).padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+    if (!newest || date > newest.date) newest = { law: m[1].replace(/\s+/g, " "), date };
+  }
+  return newest;
+}
+
+// Portal catches up with an amendment within weeks. An older amendment it doesn't cite tells nothing:
+// Portal doesn't annotate every paragraph with its provenance.
+const PORTAL_LAG_DAYS = 180;
+const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000;
+
+/**
+ * When DRE and Portal disagree, the dates may show which is behind: DRE's version comes from an amendment
+ * Portal doesn't cite yet (though Portal was read after it was published, recently enough that Portal may lag),
+ * or Portal cites an amendment
+ * newer than DRE's version. Undefined when the dates don't tell.
+ */
+export function whichIsNewer(dre: { changedBy: string | null; published: string },
+  portal: Pick<PortalArticle, "text" | "notes"> & { retrieved_at: string }): string | undefined {
+  const cited = newestCitedAmendment(`${portal.text}\n${portal.notes}`);
+  const dreLaw = dre.changedBy ?? "the base text";
+  const read = portal.retrieved_at.slice(0, 10);
+  if (dre.changedBy && (!cited || cited.date < dre.published) && read >= dre.published && daysBetween(dre.published, read) <= PORTAL_LAG_DAYS) {
+    const portalSide = cited ? `the newest amendment Portal cites is ${cited.law} (${cited.date})` : "Portal cites no amendment";
+    return `DRE's text has the wording of ${dreLaw} (published ${dre.published}); ${portalSide}, and Portal was read after ` +
+      `${dreLaw} came out, so Portal has probably not caught up. Prefer DRE's text.`;
+  }
+  if (cited && cited.date > dre.published) {
+    return `Portal cites ${cited.law} (${cited.date}), newer than DRE's version (${dreLaw}, published ${dre.published}), ` +
+      `so DRE may not have consolidated it yet. Check ${cited.law}.`;
+  }
+  return undefined;
+}

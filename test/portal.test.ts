@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { comparePortal, parseArticlePage, parseIndex, parseIndexPaths } from "../src/portal/scrape.ts";
+import { comparePortal, newestCitedAmendment, parseArticlePage, parseIndex, parseIndexPaths, whichIsNewer } from "../src/portal/scrape.ts";
 import { articlesOf } from "../src/dre/parse.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
@@ -155,4 +155,28 @@ test("Portal's placeholder variants: split lines, stray punctuation, asterisked 
   assert.equal(comparePortal(dre, { text: portal, notes: "" }).agree, true);
   assert.equal(comparePortal("13 - (Revogado.)\n14 - Texto.", { text: "13 - (Revogado)\n\n(Redacção do D.L. nº 197/2012, de 24 de Agosto) .\n\n14 - Texto.", notes: "" }).agree, true);
   assert.equal(comparePortal("4 - Texto.\n5 - (Revogado.)", { text: "4 - Texto.\n\n5  - (Revogado.)\n\n - ", notes: "" }).agree, true);
+});
+
+test("the newest amendment Portal cites in its provenance notes", () => {
+  const text = "a) Por cada dependente € 600;\n(Redação da Lei n.º 7-A/2016 de 30 de março)\n\nb) Texto.\n(Redação da Lei n.º 106/2017, de 4 de setembro)\n" +
+    "c) Texto. (rectificado pela Declaração de Rectificação n.º 44-A/2008, de 13/08)";
+  assert.deepEqual(newestCitedAmendment(text), { law: "Lei n.º 106/2017", date: "2017-09-04" });
+  assert.deepEqual(newestCitedAmendment("4 - Texto. (Redação do Decreto-Lei n.º 33/2025, de 24 de março)"), { law: "Decreto-Lei n.º 33/2025", date: "2025-03-24" });
+  // Laws cited in the text itself, not as provenance, don't count.
+  assert.equal(newestCitedAmendment("nos termos da Lei n.º 82/2023, de 29 de dezembro"), undefined);
+});
+
+test("when DRE and Portal differ, say which is newer if the dates show it", () => {
+  const portal = { text: "1 - Texto. (Redação da Lei n.º 24-D/2022, de 30 de dezembro)", notes: "", retrieved_at: "2026-12-20T10:00:00Z" };
+  assert.match(whichIsNewer({ changedBy: "Lei n.º 67/2026", published: "2026-11-16" }, portal)!,
+    /Lei n\.º 67\/2026 \(published 2026-11-16\).*Lei n\.º 24-D\/2022 \(2022-12-30\).*Portal has probably not caught up/s);
+  assert.match(whichIsNewer({ changedBy: "Lei n.º 12/2022", published: "2022-06-27" }, portal)!,
+    /Portal cites Lei n\.º 24-D\/2022 \(2022-12-30\), newer than DRE's version \(Lei n\.º 12\/2022, published 2022-06-27\).*DRE may not have consolidated it yet/s);
+  // Portal read before DRE's amendment was published: the dates can't tell.
+  assert.equal(whichIsNewer({ changedBy: "Lei n.º 67/2026", published: "2026-11-16" }, { ...portal, retrieved_at: "2026-11-01T10:00:00Z" }), undefined);
+  // An old amendment Portal doesn't cite says nothing: Portal doesn't annotate every paragraph, and it lags by weeks, not years.
+  assert.equal(whichIsNewer({ changedBy: "Lei n.º 42/2016", published: "2016-12-28" }, { ...portal, text: "1 - Texto. (Redação da Lei n.º 7-A/2016, de 30 de março)" }), undefined);
+  assert.equal(whichIsNewer({ changedBy: "Decreto-Lei n.º 287/2003", published: "2003-11-12" }, { ...portal, text: "1 - Texto." }), undefined);
+  // Same law on both sides: no verdict.
+  assert.equal(whichIsNewer({ changedBy: "Lei n.º 24-D/2022", published: "2022-12-30" }, portal), undefined);
 });

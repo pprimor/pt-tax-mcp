@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { type Store, type Version, normalizeArticle } from "./store/query.ts";
 import { erratumFor } from "./errata.ts";
-import { comparePortal } from "./portal/scrape.ts";
+import { comparePortal, whichIsNewer } from "./portal/scrape.ts";
 import { dreUrl } from "./dre/client.ts";
 import { NAMED } from "./dre/parse.ts";
 import { findCode } from "./codes.ts";
@@ -225,7 +225,8 @@ function portalCheck(store: Store, code: string, article: string, v: Version): s
     `AT's consolidation (${read}) does not match DRE's text` +
       (nums ? ` (numbers ${nums})` : ` (wording, ${Math.round(cmp.similarity * 100)}% similar)`) + ". " +
       (v.incomplete ? "DRE's text is incomplete here, so Portal's may be the only readable version of the omitted part." :
-        "One of the two may be out of date; quote both and check the amending law."),
+        whichIsNewer({ changedBy: v.changed_by, published: v.published }, p) ??
+          "One of the two may be out of date; quote both and check the amending law."),
     "",
     // A long text (CIVA's lists run to tens of thousands of characters) is linked rather than repeated.
     v.incomplete || p.text.length <= LONG ? p.text : `Portal's text is ${p.text.length} characters; read it at ${p.url}.`,
