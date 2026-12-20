@@ -1,0 +1,112 @@
+# pt-tax-mcp
+
+An MCP server that gives LLMs the **verbatim text of Portuguese tax law**, with the source,
+the law that last amended each article, and the dates each version was in force. It doesn't
+summarise or interpret anything; that's left to the model and to you.
+
+Codes: **CIRS**, **CIRC**, **CIVA** (with Listas I e II as article `LISTAS`) and **RITI**. LGT, EBF, CIMI/CIMT,
+CPPT, RGIT and Código do Selo are planned.
+
+## Why
+
+LLMs answer Portuguese tax questions from stale training data. Tax law changes every year
+(sometimes twice), and an answer about "the IRS brackets" is wrong unless it's tied to a date.
+This server answers "what did the law say, on which day, according to which amendment?", so
+the model can cite instead of guess.
+
+## Tools
+
+| Tool | What it returns |
+|---|---|
+| `get_article(code, article, as_of?)` | Text in force on `as_of` (default today), amending law, in-force interval, other versions in force during the same year, and a Portal das Finanças cross-check |
+| `article_history(code, article)` | Every version since the base consolidation, and every amendment DRE records |
+| `search(query, code?, as_of?)` | Accent-insensitive full-text search over the articles in force on a date |
+| `recent_changes(since, until?, code?)` | Article versions that came into force in a date range |
+| `table_of_contents(code, as_of?)` | Articles by chapter/section |
+| `get_ias(year?)` | The indexante dos apoios sociais for a year, quoted from the portaria that set it (2017–2026; 2021 had none) |
+| `list_codes()` | Codes, sources, snapshot date |
+
+## Dates, honestly
+
+- **In force ≠ applicable to a tax year.** Lei 55-A/2025 changed the IRS rates from 2025-07-23,
+  but applied to all 2025 income. DRE records only the in-force date. `get_article` therefore lists every
+  version in force during the year you ask about, and says when a mid-year amendment might apply to the whole year.
+  Reading the amending law's transitional provisions is up to the model.
+- Portal das Finanças often records the amending law's **transitional provisions** next to the article
+  ("Norma transitória", "Produção de efeitos", "Nota: Artigo 236.º da Lei n.º 82/2023…"), e.g. that the new
+  art. 78.º-E n.º 10 limit applies "a partir do ano de 2027". `get_article` always shows those notes.
+- History starts at each code's base consolidation (the 2014 republication for CIRS and CIRC).
+- DRE sometimes replaces a table with "(ver documento original)". Those versions are flagged; when the
+  current one is affected, the Portal das Finanças text is shown alongside.
+
+## The IAS
+
+Many limits in tax and social-security law are multiples of the IAS, which a portaria updates every year. The portarias
+are listed in `src/indexes.ts` by their DRE detail key (find it through the ELI, lowercase suffix:
+`data.dre.pt/eli/port/480-a/2025/12/30/p/dre/pt/html`). The ingester reads each one as published and takes the amount
+from its own sentence ("O valor do IAS para o ano de 2026 é de € 537,13."); a portaria whose wording or year doesn't
+match stops the ingest. Add the new portaria each December or January.
+
+## Adding a code
+
+Find the code's consolidated page on DRE. If it isn't in DRE's list of codes, follow its ELI link:
+`https://data.dre.pt/eli/dec-lei/102/2008/p/cons/<YYYYMMDD>/pt/html` redirects to
+`/dr/legislacao-consolidada/decreto-lei/2008-34500675`. Then add an entry to `src/codes.ts` with the fragment path
+under which the code's articles live (`Diploma > Anexo IV` for CIVA). Codes that share a diploma must be listed
+next to each other so they share snapshots.
+
+Check that the consolidation is maintained: a code republished as an annex of another diploma may be frozen there
+(the RITI annexed to DL 102/2008 stops in 2008; its own DL 290/92 consolidation is current). `article_history`
+on a frequently amended article shows it quickly.
+
+## Sources
+
+- **Diário da República** consolidated legislation: the authoritative consolidation, with
+  per-article versions. Read through the site's own JSON services, the way LawAgents/pt figured out
+  ([LawAgents/pt](https://github.com/LawAgents/pt), MIT).
+- **Portal das Finanças**: the Tax Authority's (AT) own consolidation of the current text, used as a cross-check. Amounts must match exactly;
+  Portal's provenance annotations are ignored. In October 2026 the two agree on 297 of 307 current articles (CIRS 189/191,
+  CIVA 108/116). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º), Portal notes inline in the text,
+  and one real wording difference (CIVA 78.º n.º 8). `node bin/compare.ts` prints the current report.
+
+Consolidated texts have no legal value. Always confirm in the Diário da República before relying on one.
+
+The ingester sends at most two requests per second to each site, with an identifying User-Agent.
+Users of the server never contact either site: it reads a local SQLite snapshot.
+
+## Use
+
+Requires Node ≥ 24.
+
+```sh
+claude mcp add pt-tax -- npx -y pt-tax-mcp
+```
+
+Other clients: run `npx -y pt-tax-mcp` as a stdio server.
+
+On first run the server downloads the latest snapshot (about 1.5 MB) from this repo's
+[releases](https://github.com/pprimor/pt-tax-mcp/releases) to `~/.cache/pt-tax-mcp/pt-tax.db`.
+A workflow rebuilds the snapshot every Monday. The server refreshes its copy when it's more than a week old,
+and keeps the old one if the refresh fails. `list_codes` shows the snapshot's date.
+
+To use your own snapshot, pass `--db <path>` or set `$PT_TAX_DB`. The server doesn't download or refresh
+a snapshot at either of those paths.
+
+## Develop
+
+```sh
+pnpm install
+node bin/ingest.ts --db data/pt-tax.db   # build a snapshot: ~1 min DRE + ~10 min Portal for CIRS
+claude mcp add pt-tax -- node "$PWD/bin/server.ts" --db "$PWD/data/pt-tax.db"
+
+pnpm test           # unit + MCP end-to-end tests on recorded fixtures, no network
+node bin/compare.ts # DRE vs Portal das Finanças agreement report for the snapshot
+pnpm exec tsc --noEmit
+node spike/dre.ts   # the original DRE exploration; see spike/FINDINGS.md
+```
+
+Node ≥ 24 provides `node:sqlite` with FTS5 and runs the TypeScript sources directly.
+
+## License
+
+MIT. The law texts in the snapshot are official texts from the Diário da República and Portal das Finanças.

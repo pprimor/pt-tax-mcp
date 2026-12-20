@@ -1,0 +1,149 @@
+import { before, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { articlesOf } from "../src/dre/parse.ts";
+import { parseArticlePage } from "../src/portal/scrape.ts";
+import { createServer } from "../src/server.ts";
+import { parseIasPortaria } from "../src/dre/ias.ts";
+import { openDb, writeCode, writeIas, writePortal } from "../src/store/db.ts";
+import { Store } from "../src/store/query.ts";
+
+const fixture = (name: string) => readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
+let client: Client;
+
+/** Art. 68.º re-titled 78.º-A and amended by a law DRE gives no "em vigor" date for, as it did for Lei 67/2026. */
+function withoutInForceDate(data: any) {
+  const frag = structuredClone(data.LegConsBase.List.find((x: any) => x.FragmentoVersao.Tituo === "Artigo 68.º" && x.ConsolidacaoFragmento.FullName.includes("Anexo")));
+  const amendment = "Alterado pelo/a Artigo 2.º do/a [L]Lei n.º 98/2026  - Diário da República n.º 1/2026, Série I de 2026-11-16[/L]";
+  frag.FragmentoVersao.Id = "no-in-force-date";
+  frag.FragmentoVersao.Tituo = "Artigo 78.º-A";
+  frag.ConsolidacaoFragmento.AssociacaoDescription = amendment;
+  frag.FragmentoVersao.DataEntradaVigor = "1900-01-01T00:00:00";
+  frag.FragmentoVersao.DataVersao = "2026-11-16T00:00:00Z";
+  frag.AlteracoesList.List = [amendment];
+  return frag;
+}
+
+before(async () => {
+  const db = openDb(":memory:");
+  const versions = ["cirs-20250601.json", "cirs-current.json"].flatMap((f) => articlesOf(JSON.parse(fixture(f)), "Diploma > Anexo"));
+  versions.push(...articlesOf({ LegConsBase: { List: [withoutInForceDate(JSON.parse(fixture("cirs-current.json")))] } }, "Diploma > Anexo"));
+  writeCode(db, "CIRS", versions, { name: "Código do IRS", legisId: "66022085", url: "https://dre/cirs", eli: "", consolidatedOn: "2026-06-03" });
+  writePortal(db, "CIRS", [
+    parseArticlePage(fixture("portal-irs68.html"), "https://portal/irs68.aspx")!,
+    // A revoked Portal page attached to an article DRE has in force, to exercise the conflict warning.
+    { ...parseArticlePage(fixture("portal-irs2b.html"), "https://portal/irs2b.aspx")!, article: "1" },
+  ]);
+  const civa = articlesOf(JSON.parse(fixture("civa-current.json")), "Diploma > Anexo IV");
+  writeCode(db, "CIVA", civa, { name: "Código do IVA", legisId: "449902", url: "https://dre/civa", eli: "", consolidatedOn: "2026-05-20" });
+  writePortal(db, "CIVA", [parseArticlePage(fixture("portal-c-iva-listas.html"), "https://portal/c-iva-listas.aspx", "LISTAS")!]);
+  writeIas(db, [parseIasPortaria(JSON.parse(fixture("ias-2017.json")), 2017), parseIasPortaria(JSON.parse(fixture("ias-2026.json")), 2026)]);
+  const server = createServer(new Store(db), "test");
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  client = new Client({ name: "test", version: "0" });
+  await client.connect(b);
+});
+
+const call = async (name: string, args: Record<string, unknown>) => {
+  const r: any = await client.callTool({ name, arguments: args });
+  return { text: r.content[0].text as string, isError: !!r.isError };
+};
+
+test("lists the tools", async () => {
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map((t) => t.name).sort(),
+    ["article_history", "get_article", "get_ias", "list_codes", "recent_changes", "search", "table_of_contents"]);
+});
+
+test("get_article: current version, provenance, disclaimer, Portal check", async () => {
+  const { text } = await call("get_article", { code: "cirs", article: "Artigo 68.º" });
+  assert.match(text, /Taxas gerais/);
+  assert.match(text, /Em vigor:\*\* 2026-01-01 → hoje/);
+  assert.match(text, /Lei n\.º 73-A\/2025\]\(https:\/\/diariodarepublica\.pt\/dr\/detalhe\/lei\/73-a-2025/);
+  assert.match(text, /\| Até 8 342 \| 12,50 \|/);
+  assert.match(text, /Portal das Finanças agrees/);
+  assert.match(text, /sem valor legal/);
+});
+
+test("get_article: as_of picks the version in force and names the same-year amendment", async () => {
+  const { text } = await call("get_article", { code: "CIRS", article: "68", as_of: "2025-06-01" });
+  assert.match(text, /Em vigor:\*\* 2025-01-01 → 2025-12-31/); // fixtures lack the 55-A/2025 snapshot
+  assert.match(text, /\| Até 8 059 \| 13,00 \|/);
+  assert.doesNotMatch(text, /Portal das Finanças/, "Portal is only compared with the current version");
+});
+
+test("get_article: Portal revocation that DRE doesn't have is flagged, with Portal's notes", async () => {
+  const { text } = await call("get_article", { code: "CIRS", article: "1" });
+  assert.match(text, /Portal das Finanças says this article is revoked/);
+  assert.match(text, /Notes from Portal das Finanças[\s\S]*329\.º/);
+});
+
+test("get_article: a date DRE doesn't give is shown as the publication date, with a warning", async () => {
+  const { text } = await call("get_article", { code: "CIRS", article: "78-A", as_of: "2026-12-01" });
+  assert.match(text, /Em vigor:\*\* 2026-11-16 \(data de publicação\) → hoje/);
+  assert.match(text, /DRE gives no entry-into-force date for Lei n\.º 98\/2026/);
+  assert.match(text, /Lei n\.º 74\/98, art\. 2\.º n\.º 2/);
+
+  const known = await call("get_article", { code: "CIRS", article: "68" });
+  assert.doesNotMatch(known.text, /data de publicação|no entry-into-force date/);
+});
+
+test("article_history marks a publication-date start", async () => {
+  const { text } = await call("article_history", { code: "CIRS", article: "78-A" });
+  assert.match(text, /\| 2026-11-16 \(data de publicação\) → hoje \|/);
+});
+
+test("recent_changes marks a publication-date start", async () => {
+  const { text } = await call("recent_changes", { since: "2026-11-01", code: "CIRS" });
+  assert.match(text, /- 2026-11-16 \(data de publicação\) \*\*CIRS Artigo 78\.º-A\*\*/);
+});
+
+test("get_article: unknown article is a tool error", async () => {
+  const r = await call("get_article", { code: "CIRS", article: "999" });
+  assert.equal(r.isError, true);
+});
+
+test("search finds by accent-free terms", async () => {
+  const { text } = await call("search", { query: "taxas imposto coletavel", code: "CIRS" });
+  assert.match(text, /CIRS Artigo 68\.º\*\*/);
+});
+
+test("article_history lists versions and amendments", async () => {
+  const { text } = await call("article_history", { code: "CIRS", article: "68" });
+  assert.match(text, /\| 2025-01-01 → 2025-12-31 \| \[Lei n\.º 45-A\/2024\]/);
+  assert.match(text, /Alterado por Artigo 2\.º da \[Lei n\.º 55-A\/2025\]/);
+});
+
+test("CIVA: article 18 and the lists, found by searching a good", async () => {
+  const a18 = await call("get_article", { code: "CIVA", article: "18" });
+  assert.match(a18.text, /# CIVA — Artigo 18\.º — Taxas do imposto/);
+  assert.match(a18.text, /a taxa de 23 %/);
+
+  const found = await call("search", { query: "pão", code: "CIVA" });
+  assert.match(found.text, /CIVA Listas I e II\*\*/);
+
+  const lists = await call("get_article", { code: "CIVA", article: "Lista I" });
+  assert.match(lists.text, /# CIVA — Listas I e II/);
+  assert.match(lists.text, /Pão/);
+  assert.match(lists.text, /Portal das Finanças (agrees|differs)/);
+});
+
+test("get_ias: amount with the portaria's own words and link", async () => {
+  const { text, isError } = await call("get_ias", { year: 2026 });
+  assert.equal(isError, false);
+  assert.match(text, /# IAS 2026: € 537,13/);
+  assert.match(text, /\[Portaria n\.º 480-A\/2025\/1\]\(https:\/\/diariodarepublica\.pt\/dr\/detalhe\/portaria\/480-a-2025-993056222\)/);
+  assert.match(text, /O valor do IAS para o ano de 2026 é de € 537,13\./);
+  assert.match(text, /produz efeitos a partir de 1 de janeiro de 2026/);
+  assert.match(text, /\| 2017 \| 421,32 \|/);
+});
+
+test("get_ias: a year without a portaria is not inferred", async () => {
+  const { text, isError } = await call("get_ias", { year: 2021 });
+  assert.equal(isError, true);
+  assert.match(text, /No IAS portaria for 2021/);
+  assert.match(text, /2017, 2026/);
+});

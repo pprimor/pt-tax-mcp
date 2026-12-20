@@ -1,0 +1,44 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { compareTexts, htmlToMarkdown, withoutAnnotations } from "../src/text.ts";
+
+test("tables keep their columns through rowspan/colspan", () => {
+  const md = htmlToMarkdown(
+    '<table><tr><td rowspan="2">Rendimento</td><td colspan="2">Taxas</td></tr><tr><td>A</td><td>B</td></tr><tr><td>Até 8&#160;342</td><td>12,50</td><td>12,500</td></tr></table>',
+  );
+  assert.equal(md, "| Rendimento | Taxas |  |\n| --- | --- | --- |\n|  | A | B |\n| Até 8 342 | 12,50 | 12,500 |");
+});
+
+test("comparison ignores formatting but not amounts", () => {
+  const dre = "1 - As taxas (euro):\n| Até 8 342 | 12,50 |\n2 - Quando superior a 8059 €, é dividido em duas partes.";
+  assert.equal(compareTexts(dre, "1 — As  taxas (euro): Até 8342 12,50 2 - Quando superior a 8 059 €, é dividido em duas partes.").agree, true);
+  const stale = compareTexts(dre, "1 - As taxas (euros): Até 8 059 13,00 2 - Quando superior a 8 059 €, é dividido em duas partes.");
+  assert.equal(stale.agree, false);
+  assert.deepEqual(stale.onlyInA, ["8342", "12,50"]);
+  assert.deepEqual(stale.onlyInB, ["13,00", "8059"]);
+});
+
+test("annotations are stripped, even with nested parentheses", () => {
+  assert.equal(
+    withoutAnnotations("f) (Revogada.)(Revogação pelo artº 3º , alinea c) do Decreto-Lei n.º 57/2024, de 10 de setembro)").trim(),
+    "f) (Revogada.)",
+  );
+  assert.equal(withoutAnnotations("a) Alienação; (Redação da Lei n.º 75-B/2020, de 31 de dezembro)").trim(), "a) Alienação;");
+  assert.equal(withoutAnnotations("taxa de 28 %").trim(), "taxa de 28 %");
+});
+
+test("Portal footnote markers and their one-paren notes are stripped", () => {
+  assert.equal(withoutAnnotations("7(*)() - São excluídos (*)Redação do Decreto-Lei n.º 97/2026, de 20 de maio)").trim(), "7 - São excluídos");
+});
+
+test("Portal's hand-typed provenance variants are stripped", () => {
+  for (const s of [
+    "aquisições.(*)(anterior nº14)-Redação do Decreto-Lei n.º 97/2026, de 20 de maio)",
+    "aquisições. (*) -\nRedação do Decreto-Lei n.º 97/2026, de 20 de maio)",
+    "aquisições.\n(*)(Redação do Decreto-Lei\nn.º 97/2026, de 20 de maio)",
+  ]) assert.equal(withoutAnnotations(s).trim(), "aquisições.", s);
+});
+
+test("pre-reform spelling of provenance notes", () => {
+  assert.equal(withoutAnnotations("emissão;\n(Redacção do D.L.nº 197/2012, de 24 de Agosto, com entrada em vigor em 1 de Janeiro de 2013)").trim(), "emissão;");
+});

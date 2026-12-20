@@ -1,0 +1,50 @@
+{
+  "name": "pt-tax-mcp",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test 'test/**/*.test.ts'",
+    "build": "tsc",
+    "ingest": "node bin/ingest.ts",
+    "prepublishOnly": "pnpm test && rm -rf dist && tsc"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "portugal",
+    "tax",
+    "law",
+    "irs",
+    "iva",
+    "dre"
+  ],
+  "author": "Pedro Primor",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "node-html-parser": "^9.0.5",
+    "zod": "^4.6.7"
+  },
+  "bin": {
+    "pt-tax-mcp": "dist/bin/server.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.28.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pprimor/pt-tax-mcp.git"
+  },
+  "homepage": "https://github.com/pprimor/pt-tax-mcp#readme",
+  "bugs": "https://github.com/pprimor/pt-tax-mcp/issues",
+  "files": [
+    "dist/src",
+    "dist/bin/server.js"
+  ]
+}

@@ -1,0 +1,47 @@
+name: Weekly snapshot
+
+on:
+  schedule:
+    - cron: "0 4 * * 1" # Mondays 04:00 UTC: after the weekend, before the working week
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
+      # The ingester fails (non-zero) if DRE answers in an unknown shape or a code has too few articles.
+      - name: Build snapshot
+        run: node bin/ingest.ts --db pt-tax.db 2>&1 | tee ingest.log
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A second build on the same day (a manual run) gets -2, -3, ... rather than clashing with the first.
+          tag="snapshot-$(date -u +%Y-%m-%d)"; n=1
+          while gh release view "$tag" > /dev/null 2>&1; do n=$((n + 1)); tag="snapshot-$(date -u +%Y-%m-%d)-$n"; done
+          gzip -9 -k pt-tax.db
+          gh release create "$tag" pt-tax.db.gz --title "$tag" --notes-file <(grep -v '^\s*\[' ingest.log) --latest
+
+      # Publish nothing partial: if anything failed, open an issue instead.
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Snapshot failed $(date -u +%Y-%m-%d)" \
+            --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
