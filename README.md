@@ -72,10 +72,15 @@ on a frequently amended article shows it quickly.
   per-article versions. Read through the site's own JSON services, the way LawAgents/pt figured out
   ([LawAgents/pt](https://github.com/LawAgents/pt), MIT).
 - **Portal das Finanças**: the Tax Authority's (AT) own consolidation of the current text, used as a cross-check. Amounts must match exactly;
-  Portal's provenance annotations are ignored. In December 2026 the two agree on 371 of 397 current articles (CIRS 190/195,
-  CIVA 114/124, CIS 67/78). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º), Portal notes inline in the text,
-  and real differences: CIVA 78.º n.º 8; CIS 7.º n.º 6, which DRE has and Portal doesn't; and the Tabela Geral, where
-  DRE's verba 29.2 runs into verba 30 and Portal writes 17.2.4's rate as "0.141". `node bin/compare.ts` prints the current report.
+  Portal's provenance annotations and revocation placeholders are ignored. In December 2026 the two agree on 375 of 397
+  current articles (CIRS 190/195, CIVA 117/124, CIS 68/78). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º),
+  Portal notes inline in the text, Portal not yet showing a recent amendment (CIRS 78.º-A, Lei 67/2026), and real differences:
+  CIVA 78.º n.º 8; CIS 7.º n.º 6, which DRE has and Portal doesn't; and the Tabela Geral, where DRE's verba 29.2 runs into
+  verba 30 and Portal writes 17.2.4's rate as "0.141". `node bin/compare.ts` prints the current report.
+- **Known errors in DRE's consolidation** are listed in `src/errata.ts`, each with the evidence from the amending law:
+  CIVA 18.º is missing n.º 7, which DL 33/2025 kept unchanged, and CIVA 1.º has alínea d) twice. For these, `get_article`
+  says what is wrong and quotes Portal's text. Each entry names the faulty DRE version; when DRE replaces it, the ingester
+  warns, so the entry can be checked and removed.
 
 Consolidated texts have no legal value. Always confirm in the Diário da República before relying on one.
 
