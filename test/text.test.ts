@@ -42,3 +42,8 @@ test("Portal's hand-typed provenance variants are stripped", () => {
 test("pre-reform spelling of provenance notes", () => {
   assert.equal(withoutAnnotations("emissão;\n(Redacção do D.L.nº 197/2012, de 24 de Agosto, com entrada em vigor em 1 de Janeiro de 2013)").trim(), "emissão;");
 });
+
+test("Portal's abbreviated provenance in the Tabela Geral do Selo", () => {
+  assert.equal(withoutAnnotations("em função do prazo: Red.Lei nº 12-A/2010, de 30/06)").trim(), "em função do prazo:");
+  assert.equal(withoutAnnotations("sobre o valor cobrado: Red.Lei nº 12-A/2010, de 30/06 - anterior verba 17.2").trim(), "sobre o valor cobrado:- anterior verba 17.2");
+});

@@ -45,3 +45,40 @@ Protocol learned from LawAgents/pt `scripts/dre_client.py` (MIT).
 ## Portal das Finanças cross-check
 
 Portal art. 68.º shows 12,50 % to €8 342, matching DRE's current (2026) version. It agrees with DRE and is up to date.
+
+# Código do Imposto do Selo (2026-12-20)
+
+## Where it lives
+
+- DRE: `lei/1999-34540175` (ELI `lei/150/1999/p/cons/<date>` redirects there), `DiplomaLegisId` 571194.
+  Latest consolidation 2025-03-27. Articles under `Diploma > Anexo I` (85 articles).
+- Portal: folder `selo`, index `codigo-do-imposto-do-selo-indice.aspx`, pages `selo<N>[a].aspx`;
+  TGIS at `ccod-selo-tabgiselo.aspx`.
+
+## Two TGIS annexes, each with half the history
+
+`Diploma > Anexo II` and `Diploma > Anexo III` are both titled "Tabela Geral do Imposto do Selo", and each is
+one fragment (not one per verba). Their amendment lists are disjoint:
+
+| Fragment | Amendments | Current text |
+|---|---|---|
+| Anexo II | 1999 … Lei 42/2016, then Lei 24-D/2022 | Full current TGIS, verbas 1–30 |
+| Anexo III | 1999 … Lei 2/2020 | Partial, mislabelled (17.2 carries 17.3's heading), frozen at 2020 |
+
+In the 2017–2022 snapshots neither is right: in 2019 Anexo II gives verba 17.2.1 as 0,07 % (the 2016 rate) and
+Anexo III gives 0,128 % but drops most sub-verbas. From Lei 24-D/2022 (in force 2023-01-01) Anexo II is complete
+and matches Portal.
+
+DRE defect in the current Anexo II: verba 29.2 ends with a spliced fragment of verba 30
+("… 0,0125%. ou com intermediação de prestadores de serviços de criptoativos …").
+
+## Portal's TGIS
+
+A table, current (has verba 30). Revoked verbas keep their old text and rate with "(Revogada pela …)", so a
+comparison must drop those rows. Notes ("Produção de efeitos …") and "Versão em vigor até" panels follow it.
+
+## DRE's chapter tree is the 1999 one
+
+DRE files articles under the original chapter headings, not the 2003 renumbering: art. 9.º under
+"Capítulo III – Obrigações acessórias e fiscalização" (Portal: "Valor tributável"), art. 12.º under "Taxas" (Portal: art.
+22.º is "Taxas"). Article texts and headings are fine; only `path` is wrong.

@@ -18,7 +18,7 @@ export async function ingestCode(dre: Dre, code: CodeSource, log: (m: string) =>
   const warnings: string[] = [];
 
   const current = await dre.consolidated(legisId);
-  const currentArticles = articlesOf(current, code.dre.root, basePublished);
+  const currentArticles = articlesOf(current, code.dre.root, basePublished, code.dre.named);
   if (currentArticles.length < 20) {
     throw new ServiceChanged(`${code.id}: only ${currentArticles.length} articles under "${code.dre.root}"`);
   }
@@ -27,7 +27,7 @@ export async function ingestCode(dre: Dre, code: CodeSource, log: (m: string) =>
   const dates = [basePublished, ...publicationDates(currentArticles, basePublished)].filter((d, i, a) => a.indexOf(d) === i);
   log(`${code.id}: ${currentArticles.length} articles, ${dates.length} snapshots to fetch (${dates[0]} → ${dates.at(-1)})`);
   for (const [i, date] of dates.entries()) {
-    const snap = articlesOf(await dre.consolidated(legisId, date), code.dre.root, basePublished);
+    const snap = articlesOf(await dre.consolidated(legisId, date), code.dre.root, basePublished, code.dre.named);
     versions.push(...snap);
     // The snapshot at a publication date must contain at least one version published that day.
     if (date !== basePublished && !snap.some((a) => a.published === date)) {

@@ -1,6 +1,6 @@
 // Read side of the snapshot. Every answer carries its provenance; nothing here interprets the law.
 import type { DatabaseSync } from "node:sqlite";
-import { LISTS } from "../dre/parse.ts";
+import { NAMED } from "../dre/parse.ts";
 
 export interface Version {
   code: string;
@@ -21,9 +21,9 @@ export interface Version {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** "68", "68.º", "Artigo 78.º-H", "78 h" → "68" / "78-H"; "Lista II", "listas" → "LISTAS" */
+/** "68", "68.º", "Artigo 78.º-H", "78 h" → "68" / "78-H"; "Lista II" → "LISTAS"; "verba 17.1", "Tabela Geral" → "TGIS" */
 export function normalizeArticle(input: string): string {
-  if (/^\s*(?:artigo\s+)?listas?\b/i.test(input)) return LISTS;
+  for (const [id, n] of Object.entries(NAMED)) if (n.refersTo.test(input)) return id;
   const m = input.replace(/artigo|art\.?/i, "").trim().match(/^(\d+)\s*\.?\s*º?\s*-?\s*([a-z]{1,2})?$/i);
   return m ? (m[2] ? `${m[1]}-${m[2].toUpperCase()}` : m[1]) : input.trim();
 }

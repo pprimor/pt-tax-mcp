@@ -3,7 +3,7 @@
 // replaced with "(ver documento original)".
 import { parse } from "node-html-parser";
 import type { CodeSource } from "../codes.ts";
-import { LISTS, parseArticleTitle } from "../dre/parse.ts";
+import { LISTS, TGIS, parseArticleTitle } from "../dre/parse.ts";
 import { type Comparison, compareTexts, htmlToMarkdown, withoutAnnotations } from "../text.ts";
 import { USER_AGENT } from "../dre/client.ts";
 
@@ -38,6 +38,56 @@ export function parseIndex(html: string, folder: string, prefix: string): string
 }
 
 /**
+ * Chapter/section path of each article on a code's index, in DRE's format ("Capítulo III > Secção I").
+ * The index is a two-column table: "Capítulo III" | heading, "Secção I" | heading, "Artigo 9.º" | link.
+ * The spacing is hand-typed ("CapítuloVI", "<b>Capítulo</b><b>V</b>"), so labels are read loosely.
+ */
+export function parseIndexPaths(html: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const levels = ["Capítulo", "Secção", "Subsecção"];
+  const at: string[] = [];
+  for (const row of parse(html).querySelectorAll("tr")) {
+    const cell = row.querySelector("td");
+    if (!cell) continue;
+    const label = cell.text.replace(/&#160;|&nbsp;/g, " ").replace(/[\s\u200b-\u200d\ufeff]+/g, "");
+    const level = label.match(/^(Cap[íi]tulo|Sec[çc][ãa]o|Subsec[çc][ãa]o)([IVXLC]+)$/i);
+    if (level) {
+      const i = levels.findIndex((l) => l.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase() ===
+        level[1].normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+      at.length = i;
+      at[i] = `${levels[i]} ${level[2].toUpperCase()}`;
+      continue;
+    }
+    const t = parseArticleTitle(label.replace(/^Artigo(\d+)\.?º?(?:-?([A-Z]{1,2}))?$/, (_, n, s) => `Artigo ${n}.º${s ? `-${s}` : ""}`));
+    if (t && !out.has(t.article)) out.set(t.article, at.filter(Boolean).join(" > "));
+  }
+  return out;
+}
+
+/**
+ * Portal's Tabela Geral do Imposto do Selo: one table row per verba ("| | **17.2.1** | | text | 0,141 % | |").
+ * Revoked verbas keep their old text and rate with "(Revogada pela …)"; they are cut to "N – (Revogada.)",
+ * as DRE has them, and verbas under a revoked one are dropped. The "Nota" lines after the table are notes.
+ */
+function tgisPage(lines: string[], url: string): PortalArticle {
+  const rows: { n: string; text: string; rate: string }[] = [];
+  let i = 0;
+  for (; i < lines.length; i++) {
+    const cells = lines[i].split("|").map((c) => c.replace(/\*\*/g, "").trim());
+    if (/^[\s*]*Nota\b/i.test(lines[i])) break;
+    const n = cells[2];
+    if (n && /^\d+(?:\.\d+)*$/.test(n)) rows.push({ n, text: cells[4] ?? "", rate: cells[5] ?? "" });
+  }
+  // "(Revogada pela …)", "( Revogada pela …)", "(verba 26 - Revogada pela …)"
+  const revoked = new Set(rows.filter((r) => /\bRevogad[ao]s?\b/i.test(r.text)).map((r) => r.n));
+  const under = (n: string) => [...revoked].some((r) => n.startsWith(r + "."));
+  const text = rows.filter((r) => !under(r.n))
+    .map((r) => (revoked.has(r.n) ? `${r.n} – (Revogada.)` : `${r.n} – ${r.text}${r.rate ? ` ... ${r.rate}` : ""}`)).join("\n");
+  const notes = lines.slice(i).join("\n").trim();
+  return { article: TGIS, heading: "Tabela Geral do Imposto do Selo", text, notes, revoked: false, url };
+}
+
+/**
  * One article page. The pages are hand-edited and their markup varies (title in span.titulos, in
  * <strong>, with or without #BODYCONTENT), so work on the rendered text: chapter/section lines,
  * then "Artigo N.º", then the heading, then the body. The number comes from the page unless the
@@ -51,9 +101,10 @@ export function parseArticlePage(html: string, url: string, article?: string): P
   // Drop the trailing history panels ("[+ info] Redações anteriores…", "Versão até:", "Artigo alterado
   // por…", "Contém as alterações seguintes:"), sometimes inside a table row; DRE has that history.
   const all = htmlToMarkdown(body.innerHTML).split("\n");
-  const panel = all.findIndex((l) => /^[*\s|]*(?:\[\s*\+\s*info\s*\]|Vers[ãa]o at[ée]|Reda[çc][õo]es anteriores|Cont[ée]m as altera|Artigo alterado por)/i.test(l));
+  const panel = all.findIndex((l) => /^[*\s|]*(?:\[\s*\+\s*info\s*\]|Vers[ãa]o (?:em vigor )?at[ée]|Reda[çc][õo]es anteriores|Cont[ée]m as altera|Artigo alterado por)/i.test(l));
   const lines = panel < 0 ? all : all.slice(0, panel);
-  const bare = (l: string) => l.replace(/\*\*/g, "").trim();
+  // "Artigo 63.º-A (*)": a footnote marker on the title line.
+  const bare = (l: string) => l.replace(/\*\*/g, "").replace(/\s*\(\*+\)\s*$/, "").trim();
 
   // CIVA's lists page has no article title and continues with annexes A–G and other regimes.
   if (article === LISTS) {
@@ -63,6 +114,7 @@ export function parseArticlePage(html: string, url: string, article?: string): P
     const text = (end < 0 ? lines : lines.slice(0, end)).join("\n").trim();
     return { article: LISTS, heading: "Listas I e II", text, notes: "", revoked: false, url };
   }
+  if (article === TGIS) return tgisPage(lines, url);
   const at = lines.findIndex((l) => parseArticleTitle(bare(l)));
   if (at < 0) return null;
   const h = lines.findIndex((l, i) => i > at && bare(l));
@@ -99,8 +151,9 @@ function withNotes(article: string, heading: string, rest: string[], url: string
   return { article, heading, text, notes, revoked, url };
 }
 
-export async function scrapeCode(code: CodeSource, opts: { fetch?: typeof fetch; minInterval?: number; concurrency?: number; log?: (m: string) => void } = {}): Promise<PortalArticle[]> {
-  if (!code.portal) return [];
+/** A code's Portal pages, and, when the code takes its chapters from Portal (`portal.paths`), each article's path on the index. */
+export async function scrapeCode(code: CodeSource, opts: { fetch?: typeof fetch; minInterval?: number; concurrency?: number; log?: (m: string) => void } = {}): Promise<{ articles: PortalArticle[]; paths: Map<string, string> | null }> {
+  if (!code.portal) return { articles: [], paths: null };
   const { folder, index, prefix } = code.portal;
   const f = opts.fetch ?? fetch, gap = opts.minInterval ?? 550, log = opts.log ?? console.error;
   // The server takes seconds per page: let a few requests overlap, but never start more than one per `gap` ms.
@@ -115,7 +168,9 @@ export async function scrapeCode(code: CodeSource, opts: { fetch?: typeof fetch;
     return res.text();
   };
   const extra = Object.entries(code.portal.extraPages ?? {}).map(([article, file]) => ({ article, url: `${BASE}${folder}/Pages/${file}` }));
-  const indexed = parseIndex((await get(`${BASE}${folder}/Pages/${index}`)) ?? "", folder, prefix);
+  const indexHtml = (await get(`${BASE}${folder}/Pages/${index}`)) ?? "";
+  const indexed = parseIndex(indexHtml, folder, prefix);
+  const paths = code.portal.paths ? parseIndexPaths(indexHtml) : null;
   if (!indexed.length) throw new Error(`${code.id}: no article links on the Portal index`);
   // Extra pages first, so they win over a same-numbered page from the index.
   const urls = [...extra, ...indexed.filter((u) => !extra.some((e) => e.url === u)).map((url) => ({ article: undefined, url }))];
@@ -140,5 +195,5 @@ export async function scrapeCode(code: CodeSource, opts: { fetch?: typeof fetch;
     if (out.has(a.article)) log(`  article ${a.article} again on ${a.url}; keeping ${out.get(a.article)!.url}`);
     else out.set(a.article, a);
   }
-  return [...out.values()];
+  return { articles: [...out.values()], paths };
 }

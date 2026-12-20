@@ -128,3 +128,28 @@ test("a re-emitted revoked fragment stays revoked", () => {
   assert.equal(v.revoked, true);
   assert.equal(v.inForceFrom, "2026-07-01");
 });
+
+const CIS_TGIS = [{ article: "TGIS", fragment: "Diploma > Anexo II", from: "2023-01-01" }];
+
+test("CIS: articles under Anexo I, the Tabela Geral from Anexo II as TGIS, Anexo III ignored", () => {
+  const cis = articlesOf(fixture("cis-current"), "Diploma > Anexo I", "1999-09-11", CIS_TGIS);
+  assert.deepEqual(cis.map((a) => a.article), ["1", "7-A", "9", "22", "TGIS"]);
+  const t = cis.find((a) => a.article === "TGIS")!;
+  assert.equal(t.heading, "Tabela Geral do Imposto do Selo");
+  assert.equal(t.path, "");
+  assert.equal(t.num, 10_000);
+  assert.equal(t.inForceFrom, "2023-01-01");
+  assert.equal(t.changedBy?.diploma, "Lei n.º 24-D/2022");
+  assert.match(t.text, /17\.2\.1 – Crédito de prazo inferior a um ano — por cada mês ou fração — 0,141 %/);
+  assert.match(t.text, /30 - Criptoativos/);
+  // Amendments before the cut-off are DRE's broken half-history: dropped.
+  assert.deepEqual(t.history.map((h) => h.diploma), ["Lei n.º 24-D/2022"]);
+});
+
+test("CIS: a Tabela Geral version before the cut-off is not served", () => {
+  // In this 2021 snapshot DRE's Anexo II still has the 2016 rates (17.2.1 at 0,07 %); Anexo III has the 2020 ones, truncated.
+  const cis = articlesOf(fixture("cis-20210101"), "Diploma > Anexo I", "1999-09-11", CIS_TGIS);
+  assert.deepEqual(cis.map((a) => a.article), ["1", "9", "22"]);
+  // Without the named fragment, nothing outside the root is read.
+  assert.ok(!articlesOf(fixture("cis-current"), "Diploma > Anexo I").some((a) => a.article === "TGIS"));
+});

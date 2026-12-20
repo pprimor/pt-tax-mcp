@@ -4,7 +4,8 @@ import { z } from "zod";
 import { type Store, type Version, normalizeArticle } from "./store/query.ts";
 import { comparePortal } from "./portal/scrape.ts";
 import { dreUrl } from "./dre/client.ts";
-import { LISTS } from "./dre/parse.ts";
+import { NAMED } from "./dre/parse.ts";
+import { findCode } from "./codes.ts";
 
 const DISCLAIMER =
   "_Texto consolidado sem valor legal. Confirme no Diário da República (https://diariodarepublica.pt) antes de citar._";
@@ -16,11 +17,13 @@ const link = (title: string | null, path: string | null) => (title ? (path ? `[$
 const range = (v: Pick<Version, "in_force_from" | "in_force_to" | "in_force_unknown">) =>
   `${v.in_force_from}${v.in_force_unknown ? " (data de publicação)" : ""} → ${v.in_force_to ?? "hoje"}`;
 const LONG = 8_000; // characters of Portal text shown inline when it differs from DRE
-const articleLabel = (a: string) => (a === LISTS ? "Listas I e II" : `Artigo ${a.replace(/-/, ".º-").replace(/^(\d+)$/, "$1.º")}`);
+const articleLabel = (a: string) => NAMED[a]?.label ?? `Artigo ${a.replace(/-/, ".º-").replace(/^(\d+)$/, "$1.º")}`;
+/** " — heading", unless the heading only repeats the label (the Tabela Geral's does). */
+const headed = (a: string, heading: string | null) => (heading && heading !== articleLabel(a) ? ` — ${heading}` : "");
 
 export function createServer(store: Store, version: string): McpServer {
   const server = new McpServer({ name: "pt-tax-mcp", version });
-  const codeArg = z.string().describe('Code id: "CIRS" (IRS), "CIRC" (IRC), "CIVA" (IVA), "RITI" (IVA on intra-EU transactions)');
+  const codeArg = z.string().describe('Code id: "CIRS" (IRS), "CIRC" (IRC), "CIVA" (IVA), "RITI" (IVA on intra-EU transactions), "CIS" (Imposto do Selo)');
 
   server.registerTool("list_codes", {
     title: "List tax codes",
@@ -42,11 +45,12 @@ export function createServer(store: Store, version: string): McpServer {
     description:
       "Verbatim text of an article as in force on a date (default today), with the amending law and its in-force interval. " +
       'For the IVA rate of a specific good or service, read CIVA "LISTAS" (Listas I e II) and CIVA art. 18.º, which sets the rate of each list and the regional rates. ' +
+      'For a stamp duty (Imposto do Selo) rate, read CIS "TGIS" (Tabela Geral do Imposto do Selo, one text with every verba); CIS art. 22.º says where the rates are. ' +
       "Also lists other versions that took effect in the same calendar year: amendments to tax rules often apply to the whole " +
       "tax year even when they enter into force mid-year, so check the amending law when one is listed.",
     inputSchema: {
       code: codeArg,
-      article: z.string().describe('Article number, e.g. "68", "78-H", "Artigo 2.º-A", or "LISTAS" for CIVA Listas I e II'),
+      article: z.string().describe('Article number, e.g. "68", "78-H", "Artigo 2.º-A"; "LISTAS" for CIVA Listas I e II; "TGIS" for the CIS Tabela Geral'),
       as_of: DATE.optional().describe("Date the text must be in force on (YYYY-MM-DD). Default: today."),
     },
   }, async ({ code, article, as_of }) => {
@@ -54,10 +58,13 @@ export function createServer(store: Store, version: string): McpServer {
     const r = store.article(c, a, as_of);
     if (!r) return error(`No article ${a} in ${c}. Try table_of_contents or search.`);
     const asOf = as_of ?? new Date().toISOString().slice(0, 10);
-    if (!r.inForce) return error(`${c} art. ${a} has no version in force on ${asOf}. Earliest version available starts ${r.earliest}.`);
+    if (!r.inForce) {
+      const why = findCode(c)?.dre.named?.find((n) => n.article === a && n.from && asOf < n.from)?.note;
+      return error(`${c} ${articleLabel(a)} has no version in force on ${asOf}. Earliest version available starts ${r.earliest}.` + (why ? ` ${why}` : ""));
+    }
     const v = r.inForce;
     const out = [
-      `# ${c} — ${articleLabel(a)}${v.heading ? ` — ${v.heading}` : ""}`,
+      `# ${c} — ${articleLabel(a)}${headed(a, v.heading)}`,
       `${v.path}`,
       "",
       `**Em vigor:** ${range(v)} · **Redação:** ${link(v.changed_by, v.changed_by_url)} (publicado ${v.published})` +
@@ -93,13 +100,15 @@ export function createServer(store: Store, version: string): McpServer {
     const versions = store.history(c, a);
     if (!versions.length) return error(`No article ${a} in ${c}.`);
     const amendments = store.amendments(c, a) as any[];
+    const note = findCode(c)?.dre.named?.find((n) => n.article === a)?.note;
     return text([
-      `# ${c} — ${articleLabel(a)}${versions.at(-1)!.heading ? ` — ${versions.at(-1)!.heading}` : ""}`,
+      `# ${c} — ${articleLabel(a)}${headed(a, versions.at(-1)!.heading)}`,
       "",
       "| Em vigor | Redação | Publicado | Notas |",
       "| --- | --- | --- | --- |",
       ...versions.map((v) => `| ${range(v)} | ${link(v.changed_by, v.changed_by_url)} | ${v.published} | ` +
         [v.revoked && "revogado", v.incomplete && "texto incompleto no DRE", v.effects_from && `efeitos ${v.effects_from}`].filter(Boolean).join(", ") + " |"),
+      ...(note ? ["", `> ⚠ ${note}`] : []),
       "",
       `## Amendments recorded by DRE (${amendments.length})`,
       ...amendments.map((m) => `- ${m.kind} por ${m.by_article ? m.by_article + " da " : ""}${link(m.diploma, m.url)} (publicado ${m.published}` +
@@ -110,7 +119,8 @@ export function createServer(store: Store, version: string): McpServer {
   server.registerTool("search", {
     title: "Search",
     description: "Full-text search (accent-insensitive) over articles in force on a date. Returns references and snippets; use get_article for the text. " +
-      "To find which IVA rate applies to a good or service, search it in CIVA (e.g. 'pão', 'eletricidade'): a hit in LISTAS names the list item.",
+      "To find which IVA rate applies to a good or service, search it in CIVA (e.g. 'pão', 'eletricidade'): a hit in LISTAS names the list item. " +
+      "For stamp duty, search CIS (e.g. 'crédito consumo'): a hit in TGIS names the verba.",
     inputSchema: {
       query: z.string().min(2).describe("Portuguese legal terms work best, e.g. 'mais-valias habitação própria permanente'"),
       code: codeArg.optional(),
@@ -120,7 +130,7 @@ export function createServer(store: Store, version: string): McpServer {
   }, async ({ query, code, as_of, limit }) => {
     const rows = store.search(query, { code: code?.toUpperCase(), asOf: as_of, limit }) as any[];
     if (!rows.length) return error(`Nothing matches "${query}". Try fewer or different Portuguese terms.`);
-    return text(rows.map((r) => `- **${r.code} ${articleLabel(r.article)}**${r.heading ? ` — ${r.heading}` : ""} ` +
+    return text(rows.map((r) => `- **${r.code} ${articleLabel(r.article)}**${headed(r.article, r.heading)} ` +
       `(${r.path ? `${r.path}; ` : ""}em vigor ${range(r)})\n  ${r.snippet}`).join("\n"));
   });
 

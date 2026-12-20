@@ -9,7 +9,7 @@ import { Dre } from "../src/dre/client.ts";
 import { ingestIas } from "../src/dre/ias.ts";
 import { ingestCode } from "../src/dre/ingest.ts";
 import { scrapeCode } from "../src/portal/scrape.ts";
-import { openDb, writeCode, writeIas, writePortal } from "../src/store/db.ts";
+import { openDb, setPortalPaths, writeCode, writeIas, writePortal } from "../src/store/db.ts";
 
 const { values, positionals } = parseArgs({
   options: { db: { type: "string", default: "data/pt-tax.db" } },
@@ -32,12 +32,16 @@ for (const code of codes) {
   warnings.push(...r.warnings);
   const n = db.prepare("select count(distinct article) a, count(*) v from versions where code = ?").get(code.id) as any;
   console.error(`${code.id}: ${n.a} articles, ${n.v} versions from ${r.snapshots} snapshots`);
-  const portal = await scrapeCode(code);
+  const { articles: portal, paths } = await scrapeCode(code);
   writePortal(db, code.id, portal);
   if (code.portal) {
     console.error(`${code.id}: ${portal.length} Portal das Finanças articles`);
     // Portal pages are hand-edited; a big drop means the markup changed under the parser.
     if (portal.length < 0.9 * n.a) fail(`${code.id}: only ${portal.length} Portal articles for ${n.a} DRE articles`);
+    if (paths) {
+      const missing = setPortalPaths(db, code.id, paths);
+      if (missing.length) warnings.push(`${code.id}: no chapter on the Portal index for art. ${missing.join(", ")}`);
+    }
   }
 }
 if (withIas) writeIas(db, await ingestIas(dre));

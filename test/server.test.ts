@@ -7,7 +7,9 @@ import { articlesOf } from "../src/dre/parse.ts";
 import { parseArticlePage } from "../src/portal/scrape.ts";
 import { createServer } from "../src/server.ts";
 import { parseIasPortaria } from "../src/dre/ias.ts";
-import { openDb, writeCode, writeIas, writePortal } from "../src/store/db.ts";
+import { openDb, setPortalPaths, writeCode, writeIas, writePortal } from "../src/store/db.ts";
+import { findCode } from "../src/codes.ts";
+import { parseIndexPaths } from "../src/portal/scrape.ts";
 import { Store } from "../src/store/query.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
@@ -39,6 +41,19 @@ before(async () => {
   const civa = articlesOf(JSON.parse(fixture("civa-current.json")), "Diploma > Anexo IV");
   writeCode(db, "CIVA", civa, { name: "Código do IVA", legisId: "449902", url: "https://dre/civa", eli: "", consolidatedOn: "2026-05-20" });
   writePortal(db, "CIVA", [parseArticlePage(fixture("portal-c-iva-listas.html"), "https://portal/c-iva-listas.aspx", "LISTAS")!]);
+  const cis = findCode("CIS")!;
+  const cisVersions = ["cis-20210101.json", "cis-current.json"].flatMap((f) => articlesOf(JSON.parse(fixture(f)), cis.dre.root, "1999-09-11", cis.dre.named));
+  writeCode(db, "CIS", cisVersions, { name: "Código do Imposto do Selo", legisId: "571194", url: "https://dre/cis", eli: "", consolidatedOn: "2025-03-27" });
+  writePortal(db, "CIS", [
+    parseArticlePage(fixture("portal-selo7.html"), "https://portal/selo7.aspx")!,
+    parseArticlePage(fixture("portal-selo-tabgiselo.html"), "https://portal/ccod-selo-tabgiselo.aspx", "TGIS")!,
+  ]);
+  const cisPaths = parseIndexPaths(fixture("portal-selo-index.html"));
+  assert.deepEqual(setPortalPaths(db, "CIS", cisPaths), []);
+  cisPaths.delete("7-A");
+  assert.deepEqual(setPortalPaths(db, "CIS", cisPaths), ["7-A"], "an article missing from the index is reported");
+  cisPaths.set("7-A", "Capítulo II");
+  setPortalPaths(db, "CIS", cisPaths);
   writeIas(db, [parseIasPortaria(JSON.parse(fixture("ias-2017.json")), 2017), parseIasPortaria(JSON.parse(fixture("ias-2026.json")), 2026)]);
   const server = createServer(new Store(db), "test");
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -146,4 +161,46 @@ test("get_ias: a year without a portaria is not inferred", async () => {
   assert.equal(isError, true);
   assert.match(text, /No IAS portaria for 2021/);
   assert.match(text, /2017, 2026/);
+});
+
+test("CIS: the Tabela Geral as TGIS, with the Portal check", async () => {
+  const t = await call("get_article", { code: "CIS", article: "TGIS" });
+  assert.match(t.text, /^# CIS — Tabela Geral do Imposto do Selo\n/);
+  assert.match(t.text, /Em vigor:\*\* 2023-01-01 → hoje · \*\*Redação:\*\* \[Lei n\.º 24-D\/2022\]/);
+  assert.match(t.text, /17\.2\.1 – Crédito de prazo inferior a um ano — por cada mês ou fração — 0,141 %/);
+  assert.match(t.text, /Portal das Finanças differs[\s\S]*only in DRE: 0,141, 4/);
+  assert.match(t.text, /Notes from Portal das Finanças[\s\S]*Lei n\.º 119\/2019/);
+
+  const byVerba = await call("get_article", { code: "CIS", article: "verba 17.2" });
+  assert.equal(byVerba.text, t.text);
+});
+
+test("CIS: no Tabela Geral before 2023, and the answer says why", async () => {
+  const r = await call("get_article", { code: "CIS", article: "TGIS", as_of: "2021-06-01" });
+  assert.equal(r.isError, true);
+  assert.match(r.text, /CIS Tabela Geral do Imposto do Selo has no version in force on 2021-06-01\. Earliest version available starts 2023-01-01\./);
+  assert.match(r.text, /unreliable before Lei n\.º 24-D\/2022/);
+
+  const h = await call("article_history", { code: "CIS", article: "TGIS" });
+  assert.match(h.text, /⚠ DRE's consolidation of the Tabela Geral is unreliable/);
+  assert.match(h.text, /Amendments recorded by DRE \(1\)/);
+
+  // Articles are not affected: art. 9.º has its 2015 version in 2021.
+  const a9 = await call("get_article", { code: "CIS", article: "9", as_of: "2021-06-01" });
+  assert.match(a9.text, /# CIS — Artigo 9\.º — Valor tributável/);
+});
+
+test("CIS: chapters come from Portal, not DRE's 1999 tree", async () => {
+  const { text } = await call("table_of_contents", { code: "CIS" });
+  assert.match(text, /\*\*Capítulo III > Secção I\*\*\n- 9: Valor tributável/);
+  assert.match(text, /\*\*Capítulo IV\*\*\n- 22: Taxas/);
+  assert.doesNotMatch(text, /Capítulo VI/);
+
+  const a22 = await call("get_article", { code: "CIS", article: "22" });
+  assert.match(a22.text, /^# CIS — Artigo 22\.º — Taxas\nCapítulo IV\n/);
+});
+
+test("CIS: searching a financial operation finds its verba", async () => {
+  const { text } = await call("search", { query: "crédito consumidores", code: "CIS" });
+  assert.match(text, /\*\*CIS Tabela Geral do Imposto do Selo\*\*/);
 });

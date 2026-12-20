@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { comparePortal, parseArticlePage, parseIndex } from "../src/portal/scrape.ts";
+import { comparePortal, parseArticlePage, parseIndex, parseIndexPaths } from "../src/portal/scrape.ts";
+import { articlesOf } from "../src/dre/parse.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
 
@@ -80,4 +81,50 @@ test("comparison tolerates body pushed into notes by a mid-article note, not mis
   assert.equal(comparePortal(dre, { text: one, notes: `Nota\n${two}` }).agree, true);
   assert.equal(comparePortal(dre, { text: one, notes: "" }).agree, false);
   assert.deepEqual(comparePortal(dre, { text: `${one}\n${two.replace("15 000", "14 500")}`, notes: "" }).onlyInB, ["14500"]);
+});
+
+test("CIS index: article pages and the current chapters, which DRE doesn't have", () => {
+  const html = fixture("portal-selo-index.html");
+  const urls = parseIndex(html, "selo", "selo");
+  assert.equal(urls.length, 77);
+  assert.ok(urls.some((u) => u.endsWith("/selo/Pages/selo7a.aspx")));
+  const paths = parseIndexPaths(html);
+  assert.equal(paths.size, 77);
+  assert.equal(paths.get("1"), "Capítulo I");
+  assert.equal(paths.get("7-A"), "Capítulo II"); // zero-width space before "Artigo 7.º-A"
+  assert.equal(paths.get("9"), "Capítulo III > Secção I"); // DRE: "Capítulo III" (1999's "Obrigações acessórias")
+  assert.equal(paths.get("22"), "Capítulo IV"); // DRE: "Capítulo VI > Secção II"
+  assert.equal(paths.get("25"), "Capítulo V > Secção II"); // "<b>Capítulo</b><b>V</b>"
+  assert.equal(paths.get("52-A"), "Capítulo VIII > Secção I > Subsecção I");
+  assert.equal(paths.get("61"), "Capítulo VIII > Secção II"); // a section resets its subsection
+});
+
+test("CIS article page with a footnote marker on its title", () => {
+  const a = parseArticlePage(fixture("portal-selo63a.html"), "selo63a")!;
+  assert.equal(a.article, "63-A");
+  assert.equal(a.heading, "Levantamento de valores");
+  assert.match(a.text, /^1 - Nenhuma pessoa singular ou coletiva pode autorizar/);
+});
+
+test("CIS Tabela Geral page: verbas as lines, revoked ones cut as DRE has them", () => {
+  const t = parseArticlePage(fixture("portal-selo-tabgiselo.html"), "tabgiselo", "TGIS")!;
+  assert.equal(t.article, "TGIS");
+  assert.equal(t.heading, "Tabela Geral do Imposto do Selo");
+  assert.match(t.text, /^1 – Aquisição de bens:/);
+  assert.match(t.text, /\n17\.2\.2 – Crédito de prazo igual ou superior a um ano .*\.\.\. 1,76%\n/);
+  assert.match(t.text, /\n30 – Criptoativos .*\.\.\. 4 %$/);
+  // "( Revogada pela …)", "(verba 26 - Revogada pela …)": kept as a stub, sub-verbas dropped.
+  for (const n of ["3", "13", "16", "26", "28"]) assert.match(t.text, new RegExp(`\\n${n} – \\(Revogada\\.\\)\\n`), n);
+  assert.doesNotMatch(t.text, /\n(?:16\.1|26\.1|28\.1) –|Versão em vigor/);
+  assert.match(t.notes, /^\*\*Nota :\*\*\(\*\) Produz efeitos a 1 de janeiro de 2020/);
+  assert.doesNotMatch(t.notes, /Versão em vigor|dezembro de 2022/);
+
+  // Against DRE's: two real differences remain, DRE's spliced 29.2 ("… 0,0125%. ou com intermediação … 4 %")
+  // and Portal's "0.141%" for 0,141 % in 17.2.4.
+  const dre = articlesOf(JSON.parse(fixture("cis-current.json")), "Diploma > Anexo I", "", [{ article: "TGIS", fragment: "Diploma > Anexo II" }])
+    .find((a) => a.article === "TGIS")!;
+  const cmp = comparePortal(dre.text, t);
+  assert.equal(cmp.agree, false);
+  assert.deepEqual(cmp.onlyInA.sort(), ["0,141", "4"]);
+  assert.ok(cmp.onlyInB.includes("0.141"), cmp.onlyInB.join(" "));
 });

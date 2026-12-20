@@ -37,10 +37,18 @@ const day = (s: string | undefined) => (s && !s.startsWith(NO_DATE) ? s.slice(0,
 
 /** Named fragments kept alongside numbered articles; they sort after them. */
 export const LISTS = "LISTAS"; // CIVA "Artigo Listas I e II": goods and services at reduced/intermediate rates
+export const TGIS = "TGIS"; // CIS Tabela Geral do Imposto do Selo: the stamp duty rates, by verba
+
+/** How each named fragment is shown, and how a user may refer to it ("lista II", "verba 17.1"). */
+export const NAMED: Record<string, { label: string; refersTo: RegExp }> = {
+  [LISTS]: { label: "Listas I e II", refersTo: /^\s*(?:artigo\s+)?listas?\b/i },
+  [TGIS]: { label: "Tabela Geral do Imposto do Selo", refersTo: /^\s*(?:tgis|tabela|verbas?)\b/i },
+};
+const NAMED_NUM = 10_000;
 
 /** "Artigo 78.º-H" → { article: "78-H", num: 78, suffix: "H" }; "Artigo Listas I e II" → { article: "LISTAS", … } */
 export function parseArticleTitle(title: string): { article: string; num: number; suffix: string } | null {
-  if (/^(?:Artigo\s+)?Listas?\b/i.test(title.trim())) return { article: LISTS, num: 10_000, suffix: "" };
+  if (/^(?:Artigo\s+)?Listas?\b/i.test(title.trim())) return { article: LISTS, num: NAMED_NUM, suffix: "" };
   const m = title.trim().match(/^Artigo\s+(\d+)\.?\s*º?(?:\s*-\s*([A-Z]{1,2}))?$/);
   if (!m) return null;
   const suffix = m[2] ?? "";
@@ -67,6 +75,17 @@ export function parseAmendment(raw: string): Amendment | null {
 }
 
 /**
+ * A fragment outside the code's root kept as one named article, such as CIS's Tabela Geral in
+ * "Diploma > Anexo II". Versions in force before `from`, and amendments before it, are dropped:
+ * for dates where DRE's history of the fragment is known to be wrong.
+ */
+export interface NamedFragment {
+  article: string;
+  fragment: string; // exact FullName
+  from?: string; // YYYY-MM-DD
+}
+
+/**
  * Article versions in one consolidation response. `root` is the fragment path under which the
  * code itself lives ("Diploma > Anexo" when the code is annexed to the approving diploma); `base`
  * is the publication date of the base text, used for articles never amended.
@@ -76,16 +95,19 @@ export function parseAmendment(raw: string): Amendment | null {
  * new version: its state is the latest amendment in its own history (a snapshot's history only
  * reaches the snapshot's date), or the base text if it has none.
  */
-export function articlesOf(data: any, root: string, base?: string): ArticleVersion[] {
+export function articlesOf(data: any, root: string, base?: string, named: NamedFragment[] = []): ArticleVersion[] {
   const out: ArticleVersion[] = [];
   for (const frag of data.LegConsBase.List) {
     const c = frag.ConsolidacaoFragmento, v = frag.FragmentoVersao;
     const fullName: string = c.FullName ?? "";
-    if (!fullName.startsWith(root + " > ")) continue;
-    const t = parseArticleTitle(v.Tituo ?? "");
+    const n = named.find((x) => x.fragment === fullName);
+    if (!n && !fullName.startsWith(root + " > ")) continue;
+    const t = n ? { article: n.article, num: NAMED_NUM, suffix: "" } : parseArticleTitle(v.Tituo ?? "");
     if (!t) continue;
-    const segments = fullName.slice(root.length + 3).split(" > ");
-    const history = (frag.AlteracoesList?.List ?? []).map(parseAmendment).filter(Boolean) as Amendment[];
+    const segments = n ? [""] : fullName.slice(root.length + 3).split(" > ");
+    const from = n?.from ?? "";
+    const history = ((frag.AlteracoesList?.List ?? []).map(parseAmendment).filter(Boolean) as Amendment[])
+      .filter((h) => (h.inForce ?? h.effectsFrom ?? h.published) >= from);
     const own = c.AssociacaoDescription ? parseAmendment(c.AssociacaoDescription) : null;
     const latest = [...history].sort((a, b) => (b.inForce ?? b.published).localeCompare(a.inForce ?? a.published))[0] ?? null;
     const inferred = !own && !day(v.DataEntradaVigor);
@@ -96,13 +118,15 @@ export function articlesOf(data: any, root: string, base?: string): ArticleVersi
     }
     const text = htmlToMarkdown(v.Texto ?? "");
     const published = day(v.DataVersao) ?? day(c.DataVersao) ?? "";
+    const inForceFrom = day(v.DataEntradaVigor) ?? changedBy?.inForce ?? changedBy?.effectsFrom ?? changedBy?.published ?? base ?? published;
+    if (inForceFrom < from) continue;
     out.push({
       versionId: String(v.Id),
       ...t,
       heading: (v.Epigrafe || c.Epigrafe || "").trim(),
       path: segments.slice(0, -1).join(" > "),
       text,
-      inForceFrom: day(v.DataEntradaVigor) ?? changedBy?.inForce ?? changedBy?.effectsFrom ?? changedBy?.published ?? base ?? published,
+      inForceFrom,
       published,
       changedBy,
       history,

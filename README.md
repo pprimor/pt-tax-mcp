@@ -4,8 +4,8 @@ An MCP server that gives LLMs the **verbatim text of Portuguese tax law**, with 
 the law that last amended each article, and the dates each version was in force. It doesn't
 summarise or interpret anything; that's left to the model and to you.
 
-Codes: **CIRS**, **CIRC**, **CIVA** (with Listas I e II as article `LISTAS`) and **RITI**. LGT, EBF, CIMI/CIMT,
-CPPT, RGIT and Código do Selo are planned.
+Codes: **CIRS**, **CIRC**, **CIVA** (with Listas I e II as article `LISTAS`), **RITI** and **CIS** (Código do Imposto do
+Selo, with the Tabela Geral as article `TGIS`). LGT, EBF, CIMI/CIMT, CPPT and RGIT are planned.
 
 ## Why
 
@@ -36,6 +36,11 @@ the model can cite instead of guess.
   ("Norma transitória", "Produção de efeitos", "Nota: Artigo 236.º da Lei n.º 82/2023…"), e.g. that the new
   art. 78.º-E n.º 10 limit applies "a partir do ano de 2027". `get_article` always shows those notes.
 - History starts at each code's base consolidation (the 2014 republication for CIRS and CIRC).
+- **The Tabela Geral do Imposto do Selo starts in 2023.** DRE carries it in two annexes whose histories split in 2017:
+  each misses amendments the other has, and one is truncated. From Lei 24-D/2022 (in force 2023-01-01) it is
+  complete. `TGIS` is served from then on; for an earlier date the server says why it has nothing.
+  DRE also files CIS articles under the 1999 chapters, before the 2003 renumbering, so CIS's chapters come from
+  the Portal das Finanças index. See `spike/FINDINGS.md`.
 - DRE sometimes replaces a table with "(ver documento original)". Those versions are flagged; when the
   current one is affected, the Portal das Finanças text is shown alongside.
 
@@ -53,7 +58,9 @@ Find the code's consolidated page on DRE. If it isn't in DRE's list of codes, fo
 `https://data.dre.pt/eli/dec-lei/102/2008/p/cons/<YYYYMMDD>/pt/html` redirects to
 `/dr/legislacao-consolidada/decreto-lei/2008-34500675`. Then add an entry to `src/codes.ts` with the fragment path
 under which the code's articles live (`Diploma > Anexo IV` for CIVA). Codes that share a diploma must be listed
-next to each other so they share snapshots.
+next to each other so they share snapshots. A table annexed outside the code's own fragment path (CIS's Tabela Geral)
+goes in `dre.named`, with a `from` date if DRE's earlier history of it is wrong. If DRE's chapter tree is wrong, set
+`portal.paths` to take chapters from the Portal index.
 
 Check that the consolidation is maintained: a code republished as an annex of another diploma may be frozen there
 (the RITI annexed to DL 102/2008 stops in 2008; its own DL 290/92 consolidation is current). `article_history`
@@ -65,9 +72,10 @@ on a frequently amended article shows it quickly.
   per-article versions. Read through the site's own JSON services, the way LawAgents/pt figured out
   ([LawAgents/pt](https://github.com/LawAgents/pt), MIT).
 - **Portal das Finanças**: the Tax Authority's (AT) own consolidation of the current text, used as a cross-check. Amounts must match exactly;
-  Portal's provenance annotations are ignored. In October 2026 the two agree on 297 of 307 current articles (CIRS 189/191,
-  CIVA 108/116). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º), Portal notes inline in the text,
-  and one real wording difference (CIVA 78.º n.º 8). `node bin/compare.ts` prints the current report.
+  Portal's provenance annotations are ignored. In December 2026 the two agree on 371 of 397 current articles (CIRS 190/195,
+  CIVA 114/124, CIS 67/78). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º), Portal notes inline in the text,
+  and real differences: CIVA 78.º n.º 8; CIS 7.º n.º 6, which DRE has and Portal doesn't; and the Tabela Geral, where
+  DRE's verba 29.2 runs into verba 30 and Portal writes 17.2.4's rate as "0.141". `node bin/compare.ts` prints the current report.
 
 Consolidated texts have no legal value. Always confirm in the Diário da República before relying on one.
 

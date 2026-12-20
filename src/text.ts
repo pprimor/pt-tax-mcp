@@ -78,6 +78,8 @@ const PROVENANCE = new RegExp(
 // Portal's hand-typed variants that lose the opening paren: "(*)(anterior nº7)-Redação do Decreto-Lei n.º 97/2026, de 20 de maio)".
 const LOOSE_PROVENANCE = new RegExp(
   `(?:\\(\\*+\\)\\s*)?(?:\\(anterior n\\.?º\\s*\\d+\\)\\s*)?-?\\s*Reda(?:c?ç|c)[ãa]o d[ao] [\\s\\S]{0,200}?(?:\\d{4}|\\d{1,2}/\\d{1,2}|${MONTH})\\s*\\)`, "gi");
+// Portal's abbreviation in the Tabela Geral do Selo: "Red.Lei nº 12-A/2010, de 30/06)", sometimes without either paren.
+const ABBREVIATED_PROVENANCE = /\(?\s*Red\.\s*Lei n\.?º\s*[\d\w-]+\/\d{4},? de \d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s*\)?/gi;
 // A whole line of provenance with no parentheses at all.
 const PROVENANCE_LINE = /^\s*(?:Artigo aditado|Aditad[oa]|Reda[çc][ãa]o dada) pel[oa] [^\n]{0,200}$/gim;
 // Any other parenthetical citing a diploma or article.
@@ -90,7 +92,7 @@ const CITATION = /\([^()]{0,250}?(?:Lei|Decreto|D\.\s?L\.|Portaria|Despacho|art\
  */
 export function withoutAnnotations(s: string): string {
   // "(*)" footnote markers come first: Portal writes "(*)Redação do Decreto-Lei …)" with only one paren.
-  return s.replace(PROVENANCE, "").replace(LOOSE_PROVENANCE, "").replace(PROVENANCE_LINE, "").replace(/\(\*+\)|\(\)/g, "").replace(CITATION, "");
+  return s.replace(PROVENANCE, "").replace(LOOSE_PROVENANCE, "").replace(ABBREVIATED_PROVENANCE, "").replace(PROVENANCE_LINE, "").replace(/\(\*+\)|\(\)/g, "").replace(CITATION, "");
 }
 
 export interface Comparison {

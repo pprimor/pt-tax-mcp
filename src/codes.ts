@@ -1,4 +1,5 @@
 // The codes this server covers and where each lives in each source.
+import type { NamedFragment } from "./dre/parse.ts";
 
 export interface CodeSource {
   id: string; // "CIRS"
@@ -8,6 +9,8 @@ export interface CodeSource {
     key: string;
     /** Fragment path under which the code's articles live. */
     root: string;
+    /** Fragments outside `root` kept as named articles (CIS's Tabela Geral). */
+    named?: (NamedFragment & { /** Why versions before `from` are missing, for answers about earlier dates. */ note?: string })[];
   };
   portal?: {
     /** Folder under info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/ */
@@ -17,6 +20,8 @@ export interface CodeSource {
     prefix: string;
     /** Pages outside the prefix pattern, by article id: { "53": "artigo-53-o-do-civa.aspx" }. */
     extraPages?: Record<string, string>;
+    /** Take chapter/section paths from the Portal index: DRE's are wrong for this code. */
+    paths?: boolean;
   };
 }
 
@@ -51,6 +56,28 @@ export const CODES: CodeSource[] = [
     id: "RITI",
     name: "Regime do IVA nas Transações Intracomunitárias",
     dre: { tipo: "decreto-lei", key: "1992-34554675", root: "Diploma > Anexo" },
+  },
+  {
+    // ELI lei/150/1999 redirects to /dr/legislacao-consolidada/lei/1999-34540175. See spike/FINDINGS.md.
+    id: "CIS",
+    name: "Código do Imposto do Selo",
+    dre: {
+      tipo: "lei",
+      key: "1999-34540175",
+      root: "Diploma > Anexo I",
+      // DRE carries the Tabela Geral in two annexes whose histories split in 2017: each misses the other's
+      // amendments until Lei 24-D/2022, after which Anexo II is complete. Anexo III is never used.
+      named: [{
+        article: "TGIS",
+        fragment: "Diploma > Anexo II",
+        from: "2023-01-01",
+        note: "DRE's consolidation of the Tabela Geral is unreliable before Lei n.º 24-D/2022 (in force 2023-01-01): " +
+          "between 2017 and 2022 it splits the table's amendments across two annexes, each incomplete. " +
+          "For an earlier date, read the Tabela Geral as amended by that year's State Budget law in the Diário da República.",
+      }],
+    },
+    // DRE files CIS articles under its 1999 chapters, before the 2003 renumbering; Portal's index has the current ones.
+    portal: { folder: "selo", index: "codigo-do-imposto-do-selo-indice.aspx", prefix: "selo", extraPages: { TGIS: "ccod-selo-tabgiselo.aspx" }, paths: true },
   },
 ];
 

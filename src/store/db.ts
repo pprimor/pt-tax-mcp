@@ -114,6 +114,25 @@ export function writePortal(db: DatabaseSync, code: string, rows: PortalArticle[
   db.exec("commit");
 }
 
+/**
+ * Replace DRE's chapter/section paths with Portal's, for a code whose DRE paths are wrong (CIS).
+ * Every version of an article gets its current path. Returns the numbered articles Portal has no path for;
+ * they are left without one rather than with DRE's.
+ */
+export function setPortalPaths(db: DatabaseSync, code: string, paths: Map<string, string>): string[] {
+  const articles = db.prepare("select distinct article, num from versions where code = ?").all(code) as { article: string; num: number }[];
+  const missing: string[] = [];
+  const upd = db.prepare("update versions set path = ? where code = ? and article = ?");
+  db.exec("begin");
+  for (const { article, num } of articles) {
+    const p = paths.get(article);
+    if (p === undefined && num < 10_000) missing.push(article);
+    upd.run(p ?? "", code, article);
+  }
+  db.exec("commit");
+  return missing;
+}
+
 export function writeIas(db: DatabaseSync, rows: IasValue[]): void {
   db.exec("begin");
   db.exec("delete from ias");
