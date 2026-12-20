@@ -78,11 +78,20 @@ Users of the server never contact either site: it reads a local SQLite snapshot.
 
 Requires Node ≥ 24.
 
+Claude Code, as a plugin:
+
+```
+/plugin install pt-tax-mcp --marketplace pprimor/pt-tax-mcp
+```
+
+or as a plain MCP server:
+
 ```sh
 claude mcp add pt-tax -- npx -y pt-tax-mcp
 ```
 
-Other clients: run `npx -y pt-tax-mcp` as a stdio server.
+Other clients: run `npx -y pt-tax-mcp` as a stdio server. It's listed in the
+[MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.pprimor/pt-tax-mcp`.
 
 On first run the server downloads the latest snapshot (about 1.5 MB) from this repo's
 [releases](https://github.com/pprimor/pt-tax-mcp/releases) to `~/.cache/pt-tax-mcp/pt-tax.db`.
@@ -93,6 +102,9 @@ To use your own snapshot, pass `--db <path>` or set `$PT_TAX_DB`. The server doe
 a snapshot at either of those paths.
 
 ## Develop
+
+A release bumps the version in `package.json`, `server.json` (twice), and the plugin's `plugin.json` and `.mcp.json`;
+`test/release.test.ts` fails until they agree. Publish to npm first, then `mcp-publisher publish`.
 
 ```sh
 pnpm install

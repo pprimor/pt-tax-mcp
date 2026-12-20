@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.pprimor/pt-tax-mcp",
+  "description": "Verbatim, dated Portuguese tax law (CIRS, CIRC, CIVA, RITI) from the Diário da República",
+  "repository": {
+    "url": "https://github.com/pprimor/pt-tax-mcp",
+    "source": "github"
+  },
+  "version": "1.0.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "pt-tax-mcp",
+      "version": "1.0.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "PT_TAX_DB",
+          "description": "Path to a snapshot you manage yourself. Unset: the latest snapshot is downloaded to ~/.cache/pt-tax-mcp and refreshed weekly.",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

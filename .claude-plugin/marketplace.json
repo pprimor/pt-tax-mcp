@@ -1,0 +1,12 @@
+{
+  "name": "pt-tax-mcp",
+  "description": "Dated, verbatim Portuguese tax law for Claude Code",
+  "owner": { "name": "pprimor", "url": "https://github.com/pprimor" },
+  "plugins": [
+    {
+      "name": "pt-tax-mcp",
+      "source": "./plugins/pt-tax-mcp",
+      "description": "Verbatim, dated Portuguese tax law (CIRS, CIRC, CIVA, RITI) from the Diário da República, as an MCP server"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "pt-tax": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "pt-tax-mcp@1.0.1"
+      ]
+    }
+  }
+}

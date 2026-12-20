@@ -1,6 +1,7 @@
 {
   "name": "pt-tax-mcp",
-  "version": "1.0.0",
+  "mcpName": "io.github.pprimor/pt-tax-mcp",
+  "version": "1.0.1",
   "description": "",
   "scripts": {
     "test": "node --test 'test/**/*.test.ts'",

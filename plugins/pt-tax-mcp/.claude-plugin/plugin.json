@@ -1,0 +1,17 @@
+{
+  "name": "pt-tax-mcp",
+  "version": "1.0.1",
+  "description": "Verbatim, dated Portuguese tax law (CIRS, CIRC, CIVA, RITI) from the Diário da República, as an MCP server",
+  "author": {
+    "name": "pprimor"
+  },
+  "homepage": "https://github.com/pprimor/pt-tax-mcp",
+  "repository": "https://github.com/pprimor/pt-tax-mcp",
+  "license": "MIT",
+  "keywords": [
+    "portugal",
+    "tax",
+    "law",
+    "mcp"
+  ]
+}
