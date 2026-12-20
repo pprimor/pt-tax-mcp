@@ -1,7 +1,7 @@
 {
   "name": "pt-tax-mcp",
   "mcpName": "io.github.pprimor/pt-tax-mcp",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Verbatim, dated Portuguese tax law (CIRS, CIRC, CIVA, RITI, Selo) from the Diário da República",
   "scripts": {
     "test": "node --test 'test/**/*.test.ts'",

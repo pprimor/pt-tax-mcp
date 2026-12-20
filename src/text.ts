@@ -80,10 +80,16 @@ const PROVENANCE = new RegExp(
 // "*Aditado pela Lei n.º 83-C/2013, de 31 de dezembro)". "Aditado" only with the asterisk: unmarked, it may be body text.
 const LOOSE_PROVENANCE = new RegExp(
   `(?:\\(\\*+\\)\\s*)?(?:\\(anterior n\\.?º\\s*\\d+\\)\\s*)?(?:-?\\s*Reda(?:c?ç|c)[ãa]o d[ao]|\\*\\s*Aditad[oa] pel[oa]) [\\s\\S]{0,200}?(?:\\d{4}|\\d{1,2}/\\d{1,2}|${MONTH})\\s*\\)`, "gi");
-// Portal's abbreviation in the Tabela Geral do Selo: "Red.Lei nº 12-A/2010, de 30/06)", sometimes without either paren.
-const ABBREVIATED_PROVENANCE = /\(?\s*Red\.\s*Lei n\.?º\s*[\d\w-]+\/\d{4},? de \d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s*\)?/gi;
-// A whole line of provenance with no parentheses at all.
-const PROVENANCE_LINE = /^\s*(?:Artigo aditado|Aditad[oa]|Reda[çc][ãa]o dada) pel[oa] [^\n]{0,200}$/gim;
+// Portal's abbreviation in the Tabela Geral do Selo: "Red.Lei nº 12-A/2010, de 30/06)", sometimes without either paren;
+// also "(Red.Decl.Rectificação nº 4/2004, de 9 de Janeiro)".
+const ABBREVIATED_PROVENANCE = new RegExp(
+  String.raw`\(?\s*Red\.\s*(?:Lei|Decl\.?\s*Re?c?tifica[çc][ãa]o) n\.?º\s*[\d\w-]+\/\d{4},? de \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?| de (?:${MONTH}))\s*\)?`, "gi");
+// A whole line of provenance with no parentheses, possibly bold or led by "-", "*" or "(*)": "**(*) Artigo aditado pela** **Lei n.º 7-A/2016
+// de 30 de março**", " - Artigo aditado pela Lei n.º 24-D/2022, de 30/12", "* Epígrafe alterada pelo Decreto-Lei n.º 41/2016, de 1 de agosto".
+const PROVENANCE_LINE = /^[\s*\-–]*(?:\(\*+\)[\s\-–]*)?(?:Artigo aditado|Aditad[oa]|Reda[çc][ãa]o dada|Ep[ií]grafe alterada)\s*pel[oa]\**\s[^\n]{0,200}$/gim;
+// Bracketed provenance, on its own line or after the text: "[ - Aditado pela Lei n.º 66-B/2012 de 31 de dezembro]",
+// "[Anterior alínea h) - Redação da Lei n.º 22/2017, de 23 de maio]".
+const BRACKETED_PROVENANCE = /\[\s*(?:\(\*+\)\s*)?-?\s*(?:Anterior [^\]]{0,40}?-\s*)?(?:Aditad[oa]|Reda[çc][ãa]o|Revogad[oa]|Revoga[çc][ãa]o)[^\]]{0,200}?(?:Lei|Decreto|Declara)[^\]]{0,120}\]/gi;
 // Any other parenthetical citing a diploma or article.
 const CITATION = /\([^()]{0,250}?(?:Lei|Decreto|D\.\s?L\.|Portaria|Despacho|art\.?º)[^()]{0,250}\)/gi;
 
@@ -94,7 +100,7 @@ const CITATION = /\([^()]{0,250}?(?:Lei|Decreto|D\.\s?L\.|Portaria|Despacho|art\
  */
 export function withoutAnnotations(s: string): string {
   // "(*)" footnote markers come first: Portal writes "(*)Redação do Decreto-Lei …)" with only one paren.
-  return s.replace(PROVENANCE, "").replace(LOOSE_PROVENANCE, "").replace(ABBREVIATED_PROVENANCE, "").replace(PROVENANCE_LINE, "").replace(/\(\*+\)|\(\)/g, "").replace(CITATION, "");
+  return s.replace(PROVENANCE, "").replace(LOOSE_PROVENANCE, "").replace(ABBREVIATED_PROVENANCE, "").replace(PROVENANCE_LINE, "").replace(BRACKETED_PROVENANCE, "").replace(/\(\*+\)|\(\)/g, "").replace(CITATION, "");
 }
 
 // A paragraph or alínea that is only a revocation placeholder: "19 - Revogado.", "6 - (Revogado.)", "4 – (Revogado)",

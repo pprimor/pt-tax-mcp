@@ -60,3 +60,28 @@ test("Portal's asterisked provenance without an opening paren is stripped", () =
     withoutAnnotations("notificadas ao sujeito passivo no prazo de 10 dias.\n\n*Aditado pela Lei n.º 83-C/2013, de 31 de dezembro)").trim(),
     "notificadas ao sujeito passivo no prazo de 10 dias.");
 });
+
+test("Portal's provenance lines in bold, with dashes, asterisks or for a heading are stripped", () => {
+  const body = "sendo alternativa face a essas consignações.";
+  for (const note of [
+    "** Artigo aditado pela** **Lei n.º 7-A/2016 de 30 de março**",
+    " - Artigo aditado pela Lei n.º 24-D/2022, de 30/12",
+    "* Epígrafe alterada pelo Decreto-Lei n.º 41/2016, de 1 de agosto",
+  ]) assert.equal(withoutAnnotations(`${body}\n\n${note}`).trim(), body, note);
+});
+
+test("Portal's bracketed provenance is stripped, on its own line or after the text", () => {
+  assert.equal(withoutAnnotations("o disposto no artigo anterior. \n\n[ - Aditado pela Lei n.º 66-B/2012 de 31 de dezembro]").trim(), "o disposto no artigo anterior.");
+  assert.equal(withoutAnnotations("j) Nos cheques, o titular da conta; [Anterior alínea i) - Redação da Lei n.º 22/2017, de 23 de maio]").trim(),
+    "j) Nos cheques, o titular da conta;");
+});
+
+test("Portal's abbreviated rectification note is stripped", () => {
+  assert.equal(withoutAnnotations("consoante o que for maior.\n(Red.Decl.Rectificação nº 4/2004, de 9 de Janeiro)").trim(), "consoante o que for maior.");
+});
+
+test("Portal's provenance lines and brackets led by a (*) footnote marker, verbatim from the pages", () => {
+  assert.equal(withoutAnnotations("signações.\n\n**(*) Artigo aditado pela** **Lei n.º 7-A/2016 de 30 de março**").trim(), "signações.");
+  assert.equal(withoutAnnotations("mercado.»\n\n(*) - Artigo aditado pela Lei n.º 24-D/2022, de 30/12").trim(), "mercado.»");
+  assert.equal(withoutAnnotations("anterior.\n\n[(*) - Aditado pela Lei n.º 66-B/2012 de 31 de dezembro]\n____").trim(), "anterior.\n\n\n____");
+});
