@@ -2,6 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { type Store, type Version, normalizeArticle } from "./store/query.ts";
+import { erratumFor } from "./errata.ts";
 import { comparePortal } from "./portal/scrape.ts";
 import { dreUrl } from "./dre/client.ts";
 import { NAMED } from "./dre/parse.ts";
@@ -209,6 +210,11 @@ function portalCheck(store: Store, code: string, article: string, v: Version): s
   if (p.revoked && v.revoked) return ["", `_Portal das Finanças agrees that the article is revoked (${read})._`, ...notes];
   const cmp = comparePortal(v.text, p);
   if (cmp.agree) return ["", `_Portal das Finanças agrees (${read})._`, ...notes];
+  const erratum = erratumFor(code, article, v.id);
+  if (erratum) {
+    return ["", "## ⚠ Known error in DRE's consolidation", `${erratum.issue} ${erratum.evidence}`,
+      `Portal das Finanças has the correct text (${read}); quote it, not DRE's:`, "", p.text, ...notes];
+  }
   const nums = [
     cmp.onlyInA.length ? `only in DRE: ${cmp.onlyInA.join(", ")}` : "",
     cmp.onlyInB.length ? `only in Portal: ${cmp.onlyInB.join(", ")}` : "",

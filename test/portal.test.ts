@@ -128,3 +128,31 @@ test("CIS Tabela Geral page: verbas as lines, revoked ones cut as DRE has them",
   assert.deepEqual(cmp.onlyInA.sort(), ["0,141", "4"]);
   assert.ok(cmp.onlyInB.includes("0.141"), cmp.onlyInB.join(" "));
 });
+
+test("comparison ignores paragraphs that are only a revocation placeholder", () => {
+  const dre = "16 - As operações consideram-se tributadas em Portugal continental.\n17 - As prestações de serviços de transporte são tributáveis.";
+  const portal = `${dre}\n\n18 -\n\n(Revogado pelo artigo 2.º do Decreto-Lei n.º 186/2009, de 12/08, com efeitos a partir de 01/01/2010)\n\n19 - Revogado.\n\n20 - (Revogado.)`;
+  assert.deepEqual(comparePortal(dre, { text: portal, notes: "" }), { ...comparePortal(dre, { text: dre, notes: "" }) });
+  assert.equal(comparePortal("6 - (Revogado.)\n7 - Texto.", { text: "7 - Texto.", notes: "" }).agree, true);
+  assert.equal(comparePortal("i) [Revogada];\nj) Texto.", { text: "j) Texto.", notes: "" }).agree, true);
+  // A paragraph with text is never a placeholder.
+  assert.deepEqual(comparePortal(dre, { text: `${dre}\n18 - Revogado o regime de 2009.`, notes: "" }).onlyInB, ["18", "2009"]);
+});
+
+test("a paragraph number on its own line, with the text below it, is not a placeholder", () => {
+  const dre = "3 - Os estabelecimentos públicos comunicam o valor dos encargos até 31 de janeiro.";
+  assert.equal(comparePortal(dre, { text: "3 -\n\nOs estabelecimentos públicos comunicam o valor dos encargos até 31 de janeiro.", notes: "" }).agree, true);
+});
+
+test("Portal's en-dash placeholders are placeholders too", () => {
+  assert.equal(comparePortal("4 - (Revogado.)\n5 - Texto.", { text: "4 – (Revogado)\n(Redação do Decreto-Lei nº 197/2012, de 24 de Agosto)\n\n5 - Texto.", notes: "" }).agree, true);
+});
+
+test("Portal's placeholder variants: split lines, stray punctuation, asterisked numbers", () => {
+  const dre = "10 - (Revogado.)\n11 - (Revogado.)\n12 - (Revogado.)\n13 - Os rendimentos são tributados.";
+  const portal = "10 -\n(Revogado.).\n\n(Revogação dada pela Lei n.º 82/2023, de 29 de dezembro)\n\n11 - (Revogado.)\n\n" +
+    "12 -\n(Revogado.)(Revogação dada pela Lei n.º 82/2023, de 29 de dezembro)\n\n13* - Os rendimentos são tributados.";
+  assert.equal(comparePortal(dre, { text: portal, notes: "" }).agree, true);
+  assert.equal(comparePortal("13 - (Revogado.)\n14 - Texto.", { text: "13 - (Revogado)\n\n(Redacção do D.L. nº 197/2012, de 24 de Agosto) .\n\n14 - Texto.", notes: "" }).agree, true);
+  assert.equal(comparePortal("4 - Texto.\n5 - (Revogado.)", { text: "4 - Texto.\n\n5  - (Revogado.)\n\n - ", notes: "" }).agree, true);
+});

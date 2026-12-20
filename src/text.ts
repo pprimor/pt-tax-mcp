@@ -70,14 +70,16 @@ function tidy(s: string): string {
 }
 
 const MONTH = "janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
-// "(Redação da Lei n.º 75-B/2020, de 31 de dezembro)", "(Revogação pelo artº 3º, alinea c) do Decreto-Lei n.º 57/2024, de 10 de setembro)":
+// "(Redação da Lei n.º 75-B/2020, de 31 de dezembro)", "(Revogação pelo artº 3º, alinea c) do Decreto-Lei n.º 57/2024, de 10 de setembro)",
+// "(rectificado pela Declaração de Rectificação n.º 44-A/2008, de 13/08)":
 // a provenance note, possibly with nested parentheses or a line break, ending at the diploma's date.
 const PROVENANCE = new RegExp(
-  `\\((?:\\*\\)\\s*)?(?:Reda(?:c?ç|c)[ãa]o|Aditad[oa]|Artigo aditado|N\\.º aditado|Al[ií]nea aditada|Revoga[çc][ãa]o|Revogad[oa] pel|Anterior|Ep[ií]grafe|Numera[çc][ãa]o|segundo o|Nos termos)` +
+  `\\(\\s*(?:\\*\\)\\s*)?(?:Rec?tificad[oa]|Declara[çc][ãa]o de Rec?tifica[çc][ãa]o|Reda(?:c?ç|c)[ãa]o|Aditad[oa]|Artigo aditado|N\\.º aditado|Al[ií]nea aditada|Revoga[çc][ãa]o|Revogad[oa] pel|Anterior|Ep[ií]grafe|Numera[çc][ãa]o|segundo o|Nos termos)` +
     `[\\s\\S]{0,250}?(?:\\d{4}|\\d{1,2}/\\d{1,2}|${MONTH})\\s*\\)`, "gi");
-// Portal's hand-typed variants that lose the opening paren: "(*)(anterior nº7)-Redação do Decreto-Lei n.º 97/2026, de 20 de maio)".
+// Portal's hand-typed variants that lose the opening paren: "(*)(anterior nº7)-Redação do Decreto-Lei n.º 97/2026, de 20 de maio)",
+// "*Aditado pela Lei n.º 83-C/2013, de 31 de dezembro)". "Aditado" only with the asterisk: unmarked, it may be body text.
 const LOOSE_PROVENANCE = new RegExp(
-  `(?:\\(\\*+\\)\\s*)?(?:\\(anterior n\\.?º\\s*\\d+\\)\\s*)?-?\\s*Reda(?:c?ç|c)[ãa]o d[ao] [\\s\\S]{0,200}?(?:\\d{4}|\\d{1,2}/\\d{1,2}|${MONTH})\\s*\\)`, "gi");
+  `(?:\\(\\*+\\)\\s*)?(?:\\(anterior n\\.?º\\s*\\d+\\)\\s*)?(?:-?\\s*Reda(?:c?ç|c)[ãa]o d[ao]|\\*\\s*Aditad[oa] pel[oa]) [\\s\\S]{0,200}?(?:\\d{4}|\\d{1,2}/\\d{1,2}|${MONTH})\\s*\\)`, "gi");
 // Portal's abbreviation in the Tabela Geral do Selo: "Red.Lei nº 12-A/2010, de 30/06)", sometimes without either paren.
 const ABBREVIATED_PROVENANCE = /\(?\s*Red\.\s*Lei n\.?º\s*[\d\w-]+\/\d{4},? de \d{1,2}\/\d{1,2}(?:\/\d{2,4})?\s*\)?/gi;
 // A whole line of provenance with no parentheses at all.
@@ -93,6 +95,19 @@ const CITATION = /\([^()]{0,250}?(?:Lei|Decreto|D\.\s?L\.|Portaria|Despacho|art\
 export function withoutAnnotations(s: string): string {
   // "(*)" footnote markers come first: Portal writes "(*)Redação do Decreto-Lei …)" with only one paren.
   return s.replace(PROVENANCE, "").replace(LOOSE_PROVENANCE, "").replace(ABBREVIATED_PROVENANCE, "").replace(PROVENANCE_LINE, "").replace(/\(\*+\)|\(\)/g, "").replace(CITATION, "");
+}
+
+// A paragraph or alínea that is only a revocation placeholder: "19 - Revogado.", "6 - (Revogado.)", "4 – (Revogado)",
+// "12 -\n(Revogado.).", "i) [Revogada];", or a bare "18 -" whose revocation note was stripped. Portal keeps placeholders
+// DRE drops, and the other way round. A bare number counts only when what follows is another number or the end
+// (stray punctuation from a stripped note aside): Portal often puts a paragraph's number on its own line, above its text.
+const LABEL = String.raw`[ \t]*(?:\d+(?:\.º)?(?:-[A-Z])?\*?[ \t]*[-–—]|[a-z]{1,2}\))`;
+const REVOKED = String.raw`[(\[]?[ \t]*revogad[oa]s?[ \t]*\.?[ \t]*[)\]]?[ \t]*[.;]*`;
+const PLACEHOLDER = new RegExp(
+  String.raw`^${LABEL}\s*${REVOKED}[ \t]*$|^${LABEL}[ \t]*$(?=[\s.\-–—]*(?:^${LABEL}|(?![\s\S])))`, "gim");
+
+export function withoutPlaceholders(s: string): string {
+  return s.replace(PLACEHOLDER, "");
 }
 
 export interface Comparison {

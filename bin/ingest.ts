@@ -8,8 +8,10 @@ import { CODES, findCode } from "../src/codes.ts";
 import { Dre } from "../src/dre/client.ts";
 import { ingestIas } from "../src/dre/ias.ts";
 import { ingestCode } from "../src/dre/ingest.ts";
+import { staleErrata } from "../src/errata.ts";
 import { scrapeCode } from "../src/portal/scrape.ts";
 import { openDb, setPortalPaths, writeCode, writeIas, writePortal } from "../src/store/db.ts";
+import { Store } from "../src/store/query.ts";
 
 const { values, positionals } = parseArgs({
   options: { db: { type: "string", default: "data/pt-tax.db" } },
@@ -46,6 +48,10 @@ for (const code of codes) {
 }
 if (withIas) writeIas(db, await ingestIas(dre));
 db.prepare("insert or replace into meta (key, value) values ('built_at', ?)").run(new Date().toISOString());
+for (const e of staleErrata(new Store(db))) {
+  warnings.push(`${e.code} ${e.article}: DRE no longer serves version ${e.dreVersion}, named in src/errata.ts. ` +
+    "Check whether DRE fixed the error, then update or delete the entry.");
+}
 db.close();
 renameSync(tmp, values.db!);
 console.error(`${dre.requests} DRE requests → ${values.db}`);

@@ -3,6 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { NAMED } from "../dre/parse.ts";
 
 export interface Version {
+  /** DRE's FragmentoVersao.Id */
+  id: string;
   code: string;
   article: string;
   heading: string;
@@ -54,7 +56,7 @@ export class Store {
   }
 
   history(code: string, article: string): Version[] {
-    return this.db.prepare(`select code, article, heading, path, text, in_force_from, in_force_to, published,
+    return this.db.prepare(`select id, code, article, heading, path, text, in_force_from, in_force_to, published,
       changed_by, changed_by_url, effects_from, revoked, incomplete, ${this.inForceUnknown} from versions
       where code = ? and article = ? and superseded = 0 order by in_force_from`).all(code, article) as unknown as Version[];
   }

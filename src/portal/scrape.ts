@@ -4,7 +4,7 @@
 import { parse } from "node-html-parser";
 import type { CodeSource } from "../codes.ts";
 import { LISTS, TGIS, parseArticleTitle } from "../dre/parse.ts";
-import { type Comparison, compareTexts, htmlToMarkdown, withoutAnnotations } from "../text.ts";
+import { type Comparison, compareTexts, htmlToMarkdown, withoutAnnotations, withoutPlaceholders } from "../text.ts";
 import { USER_AGENT } from "../dre/client.ts";
 
 const SITE = "https://info.portaldasfinancas.gov.pt";
@@ -131,7 +131,7 @@ export function parseArticlePage(html: string, url: string, article?: string): P
  * notes, and every number in Portal's text must appear in DRE; numbers only in the notes are expected.
  */
 export function comparePortal(dre: string, portal: Pick<PortalArticle, "text" | "notes">): Comparison {
-  const d = withoutAnnotations(dre), body = withoutAnnotations(portal.text);
+  const d = withoutPlaceholders(withoutAnnotations(dre)), body = withoutPlaceholders(withoutAnnotations(portal.text));
   const withNotesCmp = compareTexts(d, `${body}\n${withoutAnnotations(portal.notes)}`);
   const bodyCmp = compareTexts(d, body);
   const onlyInA = withNotesCmp.onlyInA, onlyInB = bodyCmp.onlyInB;

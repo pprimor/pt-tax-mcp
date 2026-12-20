@@ -40,7 +40,10 @@ before(async () => {
   ]);
   const civa = articlesOf(JSON.parse(fixture("civa-current.json")), "Diploma > Anexo IV");
   writeCode(db, "CIVA", civa, { name: "Código do IVA", legisId: "449902", url: "https://dre/civa", eli: "", consolidatedOn: "2026-05-20" });
-  writePortal(db, "CIVA", [parseArticlePage(fixture("portal-c-iva-listas.html"), "https://portal/c-iva-listas.aspx", "LISTAS")!]);
+  writePortal(db, "CIVA", [
+    parseArticlePage(fixture("portal-c-iva-listas.html"), "https://portal/c-iva-listas.aspx", "LISTAS")!,
+    parseArticlePage(fixture("portal-iva18.html"), "https://portal/iva18.aspx")!,
+  ]);
   const cis = findCode("CIS")!;
   const cisVersions = ["cis-20210101.json", "cis-current.json"].flatMap((f) => articlesOf(JSON.parse(fixture(f)), cis.dre.root, "1999-09-11", cis.dre.named));
   writeCode(db, "CIS", cisVersions, { name: "Código do Imposto do Selo", legisId: "571194", url: "https://dre/cis", eli: "", consolidatedOn: "2025-03-27" });
@@ -203,4 +206,13 @@ test("CIS: chapters come from Portal, not DRE's 1999 tree", async () => {
 test("CIS: searching a financial operation finds its verba", async () => {
   const { text } = await call("search", { query: "crédito consumidores", code: "CIS" });
   assert.match(text, /\*\*CIS Tabela Geral do Imposto do Selo\*\*/);
+});
+
+test("get_article: a known error in DRE's consolidation is named, with its evidence and Portal's text", async () => {
+  const { text } = await call("get_article", { code: "CIVA", article: "18" });
+  assert.match(text, /Known error in DRE's consolidation/);
+  assert.match(text, /omits n\.º 7/);
+  assert.match(text, /Decreto-Lei n\.º 33\/2025/);
+  assert.match(text, /via eletrónica/); // n.º 7, from Portal
+  assert.doesNotMatch(text, /One of the two may be out of date/);
 });

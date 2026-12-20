@@ -47,3 +47,16 @@ test("Portal's abbreviated provenance in the Tabela Geral do Selo", () => {
   assert.equal(withoutAnnotations("em função do prazo: Red.Lei nº 12-A/2010, de 30/06)").trim(), "em função do prazo:");
   assert.equal(withoutAnnotations("sobre o valor cobrado: Red.Lei nº 12-A/2010, de 30/06 - anterior verba 17.2").trim(), "sobre o valor cobrado:- anterior verba 17.2");
 });
+
+test("Portal's rectification notes are stripped", () => {
+  assert.equal(
+    withoutAnnotations("nos termos do artigo 88.º do CPPT. (rectificado pela Declaração de Rectificação n.º 44-A/2008, de 13/08)").trim(),
+    "nos termos do artigo 88.º do CPPT.");
+  assert.equal(withoutAnnotations("a área bruta.( Declaração de Retificação n.º 26/2026/1, de 13/07)").trim(), "a área bruta.");
+});
+
+test("Portal's asterisked provenance without an opening paren is stripped", () => {
+  assert.equal(
+    withoutAnnotations("notificadas ao sujeito passivo no prazo de 10 dias.\n\n*Aditado pela Lei n.º 83-C/2013, de 31 de dezembro)").trim(),
+    "notificadas ao sujeito passivo no prazo de 10 dias.");
+});
