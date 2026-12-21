@@ -1,0 +1,10 @@
+# What `gcloud run deploy --source .` uploads to Cloud Build. The Dockerfile needs only package files, src and bin.
+.gcloudignore
+.git
+.github
+# google-github-actions/auth writes its credentials file into the workspace: never upload it.
+gha-creds-*.json
+test/
+spike/
+plugins/
+#!include:.gitignore

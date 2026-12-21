@@ -44,6 +44,8 @@ jobs:
   # Uploads the source for Cloud Build; installs nothing. Third-party actions are pinned to commits.
   deploy:
     needs: test
+    # A manual run can name any branch; only main and v* tags deploy. The identity pool enforces the same.
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -58,6 +60,7 @@ jobs:
           service_account: github-deploy@pt-tax-mcp.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
+      # Uploads what .gcloudignore allows: not the gha-creds-*.json the auth step wrote.
       # Keeps the service's settings (instances, memory, env); only the code changes.
       - run: gcloud run deploy "$SERVICE" --source . --region "$REGION" --quiet
 

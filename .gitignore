@@ -3,3 +3,6 @@ spike/out/
 data/
 .remember/
 dist/
+
+# google-github-actions/auth credentials
+gha-creds-*.json

@@ -5,3 +5,4 @@ spike
 test
 .git
 .remember
+gha-creds-*.json
