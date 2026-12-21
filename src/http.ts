@@ -38,16 +38,18 @@ async function readBody(req: IncomingMessage, max: number): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-// The methods worth naming in a log line. Anything else a client sends is logged as "other".
-const METHODS = new Set(["initialize", "ping", "tools/list", "tools/call", "resources/list", "resources/templates/list",
-  "prompts/list", "completion/complete", "logging/setLevel", "notifications/initialized", "notifications/cancelled"]);
+// Method and tool names are logged only when they look like identifiers ("tools/list", "server/discover"),
+// so a client can't write free text into the logs; anything else is logged as "other".
+const METHOD = /^[a-z][a-z0-9_/]{0,39}$/i;
 const TOOL = /^[a-z_]{1,40}$/;
+/** The transport's own error message, reduced to characters that can't forge a log line. */
+const reason = (e: Error) => e.message.replace(/[^\w .:,()/-]/g, "").slice(0, 200);
 
 /** "tools/call search CIRS" for each message: the method, and for tool calls the tool and code only. */
 function describe(body: unknown): string {
   const one = (m: any) => {
     if (m?.method === undefined) return "response";
-    if (m.method !== "tools/call") return METHODS.has(m.method) ? m.method : "other";
+    if (m.method !== "tools/call") return typeof m.method === "string" && METHOD.test(m.method) ? m.method : "other";
     const code = m.params?.arguments?.code;
     const safeCode = typeof code === "string" && /^[A-Za-z]{2,8}$/.test(code) ? ` ${code.toUpperCase()}` : "";
     const name = m.params?.name;
@@ -112,7 +114,8 @@ export function createHttpServer(o: HttpOptions): Server {
         : rpcError(res, 400, -32700, "Parse error.");
     }
 
-    res.on("finish", () => log(`${res.statusCode} ${describe(body)} ${Math.round(performance.now() - started)}ms`));
+    let why = "";
+    res.on("finish", () => log(`${res.statusCode} ${describe(body)} ${Math.round(performance.now() - started)}ms${why && ` — ${why}`}`));
     const mcp = createServer(o.store(), o.version);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
@@ -121,6 +124,11 @@ export function createHttpServer(o: HttpOptions): Server {
     });
     try {
       await mcp.connect(transport);
+      const onerror = transport.onerror; // set by connect
+      transport.onerror = (e) => {
+        why = reason(e);
+        onerror?.(e);
+      };
       await transport.handleRequest(req, res, body);
     } catch (e) {
       console.error(`pt-tax-mcp: ${(e as Error).message}`);

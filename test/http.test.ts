@@ -111,3 +111,23 @@ test("logs only known MCP methods", async () => {
     s.close();
   }
 });
+
+test("logs why a request was rejected, and safe unknown method names", async () => {
+  const lines: string[] = [];
+  const db = openDb(":memory:");
+  const s = createHttpServer({ store: () => new Store(db), version: "t", log: (l) => lines.push(l) });
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2099-01-01" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "server/discover", params: {} }),
+    });
+    assert.equal(res.status, 400);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(lines.length, 1, lines.join("\n"));
+    assert.match(lines[0], /^400 server\/discover \d+ms .*Unsupported protocol version: 2099-01-01/);
+  } finally {
+    s.close();
+  }
+});
