@@ -7,6 +7,8 @@ summarise or interpret anything; that's left to the model and to you.
 Codes: **CIRS**, **CIRC**, **CIVA** (with Listas I e II as article `LISTAS`), **RITI** and **CIS** (Código do Imposto do
 Selo, with the Tabela Geral as article `TGIS`). LGT, EBF, CIMI/CIMT, CPPT and RGIT are planned.
 
+Em português, para contabilistas: [README.pt.md](README.pt.md).
+
 ## Why
 
 LLMs answer Portuguese tax questions from stale training data. Tax law changes every year
@@ -90,6 +92,26 @@ Users of the server never contact either site: it reads a local SQLite snapshot.
 
 ## Use
 
+### Hosted
+
+A public instance runs at
+
+```
+https://pt-tax-mcp-50022474516.europe-west1.run.app/mcp
+```
+
+over Streamable HTTP, with no sign-in. Add it as a custom connector:
+
+- **Claude** (claude.ai, and the apps on the same account): Plugins → Add → Add custom connector, paste the URL,
+  leave Sign-in method on "No sign-in".
+- **ChatGPT**: Plugins → Add → Add custom MCP server, paste the URL, Authentication "No authentication".
+- **Claude Code**: `claude mcp add --transport http pt-tax https://pt-tax-mcp-50022474516.europe-west1.run.app/mcp`
+
+Both web clients work on their free plans. The instance is free and has no availability guarantee. It logs
+which tool was called on which code, never the arguments. It picks up each weekly snapshot within a day.
+
+### Local
+
 Requires Node ≥ 24.
 
 Claude Code, as a plugin:
@@ -132,6 +154,26 @@ node spike/dre.ts   # the original DRE exploration; see spike/FINDINGS.md
 ```
 
 Node ≥ 24 provides `node:sqlite` with FTS5 and runs the TypeScript sources directly.
+
+### Hosting
+
+`bin/http.ts` serves the same tools over Streamable HTTP at `/mcp`, stateless, plus `/health`. It downloads the
+snapshot at startup and swaps in a new one, without a restart, when its copy is more than a day old (checked every
+6 hours). The `Dockerfile` builds it; the hosted instance is on Cloud Run:
+
+```sh
+gcloud run deploy pt-tax-mcp --source . --region europe-west1
+```
+
+| Variable | Default | |
+|---|---|---|
+| `PORT` | `8080` | |
+| `PT_TAX_DB` | `~/.cache/pt-tax-mcp/pt-tax.db` | snapshot path |
+| `RATE_PER_MINUTE` | `120` | per client, per instance |
+| `CLIENT_IP_HEADER` | unset (socket address) | `x-forwarded-for` behind Cloud Run |
+| `TRUSTED_HOPS` | `1` | entries counted from the right of that header that proxies added |
+
+Logs name the method, tool and code of each request, and why a request was rejected; never arguments.
 
 ## License
 
