@@ -1,0 +1,72 @@
+name: Deploy hosted server
+
+# Deploys bin/http.ts to Cloud Run when a version tag (v1.2.3) is pushed, or by hand from main.
+# Not on GitHub releases: those are the weekly snapshots, and a code release marked "latest" would break
+# the snapshot download (releases/latest/download/pt-tax.db.gz).
+# New snapshots need no deploy: the running server picks them up within a day.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  SERVICE: pt-tax-mcp
+  REGION: europe-west1
+  URL: https://pt-tax-mcp-50022474516.europe-west1.run.app
+
+jobs:
+  # Installs dependencies and runs tests without the right to mint a Google token.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - name: Tag matches package.json
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [ "${GITHUB_REF_NAME}" = "v${version}" ] || { echo "tag ${GITHUB_REF_NAME} but package.json says ${version}"; exit 1; }
+
+  # Uploads the source for Cloud Build; installs nothing. Third-party actions are pinned to commits.
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation: no key is stored anywhere
+    steps:
+      - uses: actions/checkout@v7
+      # The pool only accepts this repository (by id), on v* tags or main.
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/50022474516/locations/global/workloadIdentityPools/github/providers/pt-tax-mcp
+          service_account: github-deploy@pt-tax-mcp.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      # Keeps the service's settings (instances, memory, env); only the code changes.
+      - run: gcloud run deploy "$SERVICE" --source . --region "$REGION" --quiet
+
+      - name: Smoke test
+        run: |
+          version=$(jq -r .version package.json)
+          health=$(curl -sf "$URL/health")
+          echo "$health"
+          [ "$(echo "$health" | jq -r .version)" = "$version" ] || { echo "expected version ${version}"; exit 1; }
+          curl -sf -X POST "$URL/mcp" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_article","arguments":{"code":"CIRS","article":"68"}}}' \
+            | grep -q 'Taxas gerais' || { echo "get_article failed"; exit 1; }

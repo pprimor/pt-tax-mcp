@@ -140,7 +140,8 @@ a snapshot at either of those paths.
 ## Develop
 
 A release bumps the version in `package.json`, `server.json` (twice), and the plugin's `plugin.json` and `.mcp.json`;
-`test/release.test.ts` fails until they agree. Publish to npm first, then `mcp-publisher publish`.
+`test/release.test.ts` fails until they agree. Publish to npm first, then `mcp-publisher publish`, then push a
+`v<version>` tag, which deploys the hosted instance.
 
 ```sh
 pnpm install
@@ -159,7 +160,9 @@ Node ≥ 24 provides `node:sqlite` with FTS5 and runs the TypeScript sources dir
 
 `bin/http.ts` serves the same tools over Streamable HTTP at `/mcp`, stateless, plus `/health`. It downloads the
 snapshot at startup and swaps in a new one, without a restart, when its copy is more than a day old (checked every
-6 hours). The `Dockerfile` builds it; the hosted instance is on Cloud Run:
+6 hours). The `Dockerfile` builds it. The hosted instance is on Cloud Run, deployed by
+`.github/workflows/deploy.yml` on a `v*` tag (or by hand from main), through Workload Identity Federation: no key is
+stored. A tag must match `package.json`'s version. By hand:
 
 ```sh
 gcloud run deploy pt-tax-mcp --source . --region europe-west1
