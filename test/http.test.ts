@@ -77,16 +77,37 @@ test("rate limits per client", async () => {
   assert.ok(statuses.includes(429), statuses.join(","));
 });
 
-test("rate limits by the first X-Forwarded-For address", async () => {
+test("rate limits by the X-Forwarded-For entry the proxy added, not one the client sent", async () => {
   const db = openDb(":memory:");
   const proxied = createHttpServer({ store: () => new Store(db), version: "t", perMinute: 2, clientIpHeader: "x-forwarded-for", log: () => {} });
   await new Promise<void>((r) => proxied.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${(proxied.address() as AddressInfo).port}/health`;
   const get = (xff: string) => fetch(url, { headers: { "x-forwarded-for": xff } }).then((r) => r.status);
   try {
-    assert.deepEqual([await get("1.1.1.1, 9.9.9.9"), await get("1.1.1.1, 8.8.8.8"), await get("1.1.1.1, 9.9.9.9")], [200, 200, 429]);
-    assert.equal(await get("2.2.2.2, 9.9.9.9"), 200, "another client behind the same proxy has its own limit");
+    // The client forges a new first entry each time; the proxy appends the real address last.
+    assert.deepEqual([await get("1.1.1.1, 5.5.5.5"), await get("2.2.2.2, 5.5.5.5"), await get("3.3.3.3, 5.5.5.5")], [200, 200, 429]);
+    assert.equal(await get("6.6.6.6"), 200, "another real client has its own limit");
   } finally {
     proxied.close();
+  }
+});
+
+test("logs only known MCP methods", async () => {
+  const lines: string[] = [];
+  const db = openDb(":memory:");
+  const s = createHttpServer({ store: () => new Store(db), version: "t", log: (l) => lines.push(l) });
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  try {
+    await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "evil\n200 tools/call fake NIF 123456789", params: {} }),
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], / other /);
+    assert.ok(!lines[0].includes("NIF") && !lines[0].includes("\n"), lines[0]);
+  } finally {
+    s.close();
   }
 });

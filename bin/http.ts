@@ -47,6 +47,7 @@ const server = createHttpServer({
   version,
   perMinute: Number(process.env.RATE_PER_MINUTE ?? 120),
   clientIpHeader: process.env.CLIENT_IP_HEADER,
+  trustedHops: Number(process.env.TRUSTED_HOPS ?? 1),
 });
 server.listen(port, () => console.log(`pt-tax-mcp: listening on :${port}/mcp`));
 process.on("SIGTERM", () => server.close(() => process.exit(0)));

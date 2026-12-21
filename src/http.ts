@@ -13,8 +13,13 @@ export interface HttpOptions {
   /** Requests per client per minute. */
   perMinute?: number;
   maxBodyBytes?: number;
-  /** Header the proxy puts the client address in (x-forwarded-for on Cloud Run). Unset: the socket address. */
+  /**
+   * Header the proxy puts the client address in (x-forwarded-for on Cloud Run). Unset: the socket address.
+   * A list header keeps what the client sent and appends what each proxy saw, so only entries counted from
+   * the right can be trusted: `trustedHops` 1 (the default) takes the last one, which Cloud Run's front end adds.
+   */
   clientIpHeader?: string;
+  trustedHops?: number;
   log?: (line: string) => void;
 }
 
@@ -33,24 +38,38 @@ async function readBody(req: IncomingMessage, max: number): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+// The methods worth naming in a log line. Anything else a client sends is logged as "other".
+const METHODS = new Set(["initialize", "ping", "tools/list", "tools/call", "resources/list", "resources/templates/list",
+  "prompts/list", "completion/complete", "logging/setLevel", "notifications/initialized", "notifications/cancelled"]);
+const TOOL = /^[a-z_]{1,40}$/;
+
 /** "tools/call search CIRS" for each message: the method, and for tool calls the tool and code only. */
 function describe(body: unknown): string {
   const one = (m: any) => {
-    if (m?.method !== "tools/call") return String(m?.method ?? "response");
+    if (m?.method === undefined) return "response";
+    if (m.method !== "tools/call") return METHODS.has(m.method) ? m.method : "other";
     const code = m.params?.arguments?.code;
     const safeCode = typeof code === "string" && /^[A-Za-z]{2,8}$/.test(code) ? ` ${code.toUpperCase()}` : "";
-    return `tools/call ${String(m.params?.name ?? "?").replace(/[^\w-]/g, "").slice(0, 40)}${safeCode}`;
+    const name = m.params?.name;
+    return `tools/call ${typeof name === "string" && TOOL.test(name) ? name : "other"}${safeCode}`;
   };
   return Array.isArray(body) ? body.map(one).join(", ") : one(body);
 }
 
+const MAX_CLIENTS = 10_000;
+
 function rateLimiter(perMinute: number) {
-  const windows = new Map<string, { start: number; count: number }>();
+  const windows = new Map<string, { start: number; count: number }>(); // insertion order: oldest window first
   return (ip: string): boolean => {
     const now = Date.now();
-    if (windows.size > 10_000) for (const [k, w] of windows) if (now - w.start >= 60_000) windows.delete(k);
+    if (windows.size >= MAX_CLIENTS) {
+      for (const [k, w] of windows) if (now - w.start >= 60_000) windows.delete(k);
+      // Still full: drop the oldest windows rather than grow without bound.
+      for (const k of windows.keys()) if (windows.size >= MAX_CLIENTS) windows.delete(k); else break;
+    }
     const w = windows.get(ip);
     if (!w || now - w.start >= 60_000) {
+      windows.delete(ip); // re-insert at the end, keeping the map ordered by window start
       windows.set(ip, { start: now, count: 1 });
       return true;
     }
@@ -72,8 +91,8 @@ export function createHttpServer(o: HttpOptions): Server {
     const started = performance.now();
     const path = new URL(req.url ?? "/", "http://x").pathname;
     const header = o.clientIpHeader && req.headers[o.clientIpHeader];
-    // X-Forwarded-For is "client, proxy, …": the first entry is the client.
-    const ip = (typeof header === "string" && header.split(",")[0].trim()) || req.socket.remoteAddress || "?";
+    const entries = typeof header === "string" ? header.split(",").map((e) => e.trim()).filter(Boolean) : [];
+    const ip = entries.at(-(o.trustedHops ?? 1)) || req.socket.remoteAddress || "?";
     if (!allow(ip)) return rpcError(res.setHeader("retry-after", "60"), 429, -32000, "Too many requests; try again in a minute.");
 
     if (path === "/health") {
