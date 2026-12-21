@@ -57,3 +57,11 @@ test("a week-old snapshot is refreshed, and kept if the refresh fails", async ()
   await ensureSnapshot(path, `${base}/ok`);
   assert.equal(readFileSync(path, "utf8"), "fresh");
 });
+
+test("a shorter max age refreshes sooner", async () => {
+  const path = join(dir(), "pt-tax.db");
+  writeFileSync(path, "old");
+  age(path, 2);
+  await ensureSnapshot(path, `${base}/ok`, 86_400_000);
+  assert.equal(readFileSync(path, "utf8"), "fresh");
+});

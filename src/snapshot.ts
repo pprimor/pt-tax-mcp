@@ -25,13 +25,13 @@ export async function download(path: string, url: string, timeoutMs: number): Pr
 }
 
 /**
- * Makes sure a snapshot exists at `path`: downloads it if missing, refreshes it if older than a week.
+ * Makes sure a snapshot exists at `path`: downloads it if missing, refreshes it if older than `maxAgeMs` (a week).
  * A failed refresh keeps the old snapshot (the server reports its date through list_codes); a failed first
  * download throws. Logs go to stderr: stdout carries the MCP protocol.
  */
-export async function ensureSnapshot(path: string, url = SNAPSHOT_URL): Promise<void> {
+export async function ensureSnapshot(path: string, url = SNAPSHOT_URL, maxAgeMs = MAX_AGE_MS): Promise<void> {
   const age = existsSync(path) ? Date.now() - statSync(path).mtimeMs : Infinity;
-  if (age < MAX_AGE_MS) return;
+  if (age < maxAgeMs) return;
   const first = age === Infinity;
   console.error(`pt-tax-mcp: ${first ? "downloading" : "refreshing"} snapshot from ${url}`);
   try {
