@@ -2,7 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { type Store, type Version, normalizeArticle } from "./store/query.ts";
-import { erratumFor } from "./errata.ts";
+import { erratumFor, MISDATED } from "./errata.ts";
 import { comparePortal, whichIsNewer } from "./portal/scrape.ts";
 import { dreUrl } from "./dre/client.ts";
 import { NAMED } from "./dre/parse.ts";
@@ -24,7 +24,7 @@ const headed = (a: string, heading: string | null) => (heading && heading !== ar
 
 export function createServer(store: Store, version: string): McpServer {
   const server = new McpServer({ name: "pt-tax-mcp", version });
-  const codeArg = z.string().describe('Code id: "CIRS" (IRS), "CIRC" (IRC), "CIVA" (IVA), "RITI" (IVA on intra-EU transactions), "CIS" (Imposto do Selo)');
+  const codeArg = z.string().describe('Code id: "CIRS" (IRS), "CIRC" (IRC), "CIVA" (IVA), "RITI" (IVA on intra-EU transactions), "CIS" (Imposto do Selo), "EBF" (tax benefits: Estatuto dos Benefícios Fiscais)');
 
   server.registerTool("list_codes", {
     title: "List tax codes",
@@ -47,6 +47,7 @@ export function createServer(store: Store, version: string): McpServer {
       "Verbatim text of an article as in force on a date (default today), with the amending law and its in-force interval. " +
       'For the IVA rate of a specific good or service, read CIVA "LISTAS" (Listas I e II) and CIVA art. 18.º, which sets the rate of each list and the regional rates. ' +
       'For a stamp duty (Imposto do Selo) rate, read CIS "TGIS" (Tabela Geral do Imposto do Selo, one text with every verba); CIS art. 22.º says where the rates are. ' +
+      "For tax benefits (exemptions, deductions, reduced rates for funds, donations, urban rehabilitation), also check the EBF: the codes themselves don't list them all. " +
       "Also lists other versions that took effect in the same calendar year: amendments to tax rules often apply to the whole " +
       "tax year even when they enter into force mid-year, so check the amending law when one is listed.",
     inputSchema: {
@@ -60,7 +61,9 @@ export function createServer(store: Store, version: string): McpServer {
     if (!r) return error(`No article ${a} in ${c}. Try table_of_contents or search.`);
     const asOf = as_of ?? new Date().toISOString().slice(0, 10);
     if (!r.inForce) {
-      const why = findCode(c)?.dre.named?.find((n) => n.article === a && n.from && asOf < n.from)?.note;
+      const dre = findCode(c)?.dre;
+      const why = dre?.named?.find((n) => n.article === a && n.from && asOf < n.from)?.note ??
+        (dre?.since && asOf < dre.since.inForce ? dre.since.note : undefined);
       return error(`${c} ${articleLabel(a)} has no version in force on ${asOf}. Earliest version available starts ${r.earliest}.` + (why ? ` ${why}` : ""));
     }
     const v = r.inForce;
@@ -74,6 +77,7 @@ export function createServer(store: Store, version: string): McpServer {
       "",
       v.text,
     ];
+    out.push(...misdatedNotes(c, a, [v]));
     if (v.in_force_unknown) {
       out.push("", `> ⚠ DRE gives no entry-into-force date for ${link(v.changed_by, v.changed_by_url)}; ` +
         `the start date shown is its publication date. Check the law's own entry-into-force article. ` +
@@ -101,7 +105,8 @@ export function createServer(store: Store, version: string): McpServer {
     const versions = store.history(c, a);
     if (!versions.length) return error(`No article ${a} in ${c}.`);
     const amendments = store.amendments(c, a) as any[];
-    const note = findCode(c)?.dre.named?.find((n) => n.article === a)?.note;
+    const dre = findCode(c)?.dre;
+    const note = dre?.named?.find((n) => n.article === a)?.note ?? dre?.since?.note;
     return text([
       `# ${c} — ${articleLabel(a)}${headed(a, versions.at(-1)!.heading)}`,
       "",
@@ -110,6 +115,7 @@ export function createServer(store: Store, version: string): McpServer {
       ...versions.map((v) => `| ${range(v)} | ${link(v.changed_by, v.changed_by_url)} | ${v.published} | ` +
         [v.revoked && "revogado", v.incomplete && "texto incompleto no DRE", v.effects_from && `efeitos ${v.effects_from}`].filter(Boolean).join(", ") + " |"),
       ...(note ? ["", `> ⚠ ${note}`] : []),
+      ...misdatedNotes(c, a, versions),
       "",
       `## Amendments recorded by DRE (${amendments.length})`,
       ...amendments.map((m) => `- ${m.kind} por ${m.by_article ? m.by_article + " da " : ""}${link(m.diploma, m.url)} (publicado ${m.published}` +
@@ -190,6 +196,12 @@ export function createServer(store: Store, version: string): McpServer {
   });
 
   return server;
+}
+
+/** Say which in-force dates shown were corrected, and what DRE has. */
+function misdatedNotes(code: string, article: string, shown: Version[]): string[] {
+  return MISDATED.filter((m) => m.code === code && m.article === article && shown.some((v) => v.changed_by === m.diploma && v.in_force_from === m.right))
+    .flatMap((m) => ["", `> ⚠ DRE dates ${m.diploma}'s change to this article ${m.wrong}; the date shown here, ${m.right}, is corrected. ${m.evidence}`]);
 }
 
 /**

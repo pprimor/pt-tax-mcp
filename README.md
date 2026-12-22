@@ -4,8 +4,8 @@ An MCP server that gives LLMs the **verbatim text of Portuguese tax law**, with 
 the law that last amended each article, and the dates each version was in force. It doesn't
 summarise or interpret anything; that's left to the model and to you.
 
-Codes: **CIRS**, **CIRC**, **CIVA** (with Listas I e II as article `LISTAS`), **RITI** and **CIS** (Código do Imposto do
-Selo, with the Tabela Geral as article `TGIS`). LGT, EBF, CIMI/CIMT, CPPT and RGIT are planned.
+Codes: **CIRS**, **CIRC**, **CIVA** (with Listas I e II as article `LISTAS`), **RITI**, **CIS** (Código do Imposto do
+Selo, with the Tabela Geral as article `TGIS`) and **EBF** (Estatuto dos Benefícios Fiscais). LGT, CIMI/CIMT, CPPT and RGIT are planned.
 
 Em português, para contabilistas: [README.pt.md](README.pt.md).
 
@@ -43,6 +43,8 @@ the model can cite instead of guess.
   complete. `TGIS` is served from then on; for an earlier date the server says why it has nothing.
   DRE also files CIS articles under the 1999 chapters, before the 2003 renumbering, so CIS's chapters come from
   the Portal das Finanças index. See `spike/FINDINGS.md`.
+- **The EBF starts in July 2008.** DL 108/2008 republished it and renumbered its articles, so before then the same number
+  may be another article, and DRE misdates some of the earlier texts. For an earlier date the server says so.
 - DRE sometimes replaces a table with "(ver documento original)". Those versions are flagged; when the
   current one is affected, the Portal das Finanças text is shown alongside.
 
@@ -62,7 +64,8 @@ Find the code's consolidated page on DRE. If it isn't in DRE's list of codes, fo
 under which the code's articles live (`Diploma > Anexo IV` for CIVA). Codes that share a diploma must be listed
 next to each other so they share snapshots. A table annexed outside the code's own fragment path (CIS's Tabela Geral)
 goes in `dre.named`, with a `from` date if DRE's earlier history of it is wrong. If DRE's chapter tree is wrong, set
-`portal.paths` to take chapters from the Portal index.
+`portal.paths` to take chapters from the Portal index. If a republication renumbered the code, start its history there
+with `dre.since`. If Portal's page names don't share a prefix (the EBF's don't), match them with `portal.pages`.
 
 Check that the consolidation is maintained: a code republished as an annex of another diploma may be frozen there
 (the RITI annexed to DL 102/2008 stops in 2008; its own DL 290/92 consolidation is current). `article_history`
@@ -74,16 +77,19 @@ on a frequently amended article shows it quickly.
   per-article versions. Read through the site's own JSON services, the way LawAgents/pt figured out
   ([LawAgents/pt](https://github.com/LawAgents/pt), MIT).
 - **Portal das Finanças**: the Tax Authority's (AT) own consolidation of the current text, used as a cross-check. Amounts must match exactly;
-  Portal's provenance annotations and revocation placeholders are ignored. In December 2026 the two agree on 381 of 397
-  current articles (CIRS 192/195, CIVA 118/124, CIS 71/78). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º),
+  Portal's provenance annotations and revocation placeholders are ignored. In December 2026 the two agree on 505 of 524
+  current articles (CIRS 192/195, CIVA 118/124, CIS 71/78, EBF 124/127). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º),
   Portal notes inline in the text, Portal not yet showing a recent amendment (CIRS 78.º-A, Lei 67/2026: `get_article` says DRE's text is the newer one when the
   dates show it), and real differences:
   CIVA 78.º n.º 8; CIS 7.º n.º 6, which DRE has and Portal doesn't; and the Tabela Geral, where DRE's verba 29.2 runs into
   verba 30 and Portal writes 17.2.4's rate as "0.141". `node bin/compare.ts` prints the current report.
 - **Known errors in DRE's consolidation** are listed in `src/errata.ts`, each with the evidence from the amending law:
-  CIVA 18.º is missing n.º 7, which DL 33/2025 kept unchanged, and CIVA 1.º has alínea d) twice. For these, `get_article`
+  CIVA 18.º is missing n.º 7, which DL 33/2025 kept unchanged, CIVA 1.º has alínea d) twice, and EBF 59.º-D n.º 12 misses
+  Lei 110/2017's amendment (130 % instead of 140 %). For these, `get_article`
   says what is wrong and quotes Portal's text. Each entry names the faulty DRE version; when DRE replaces it, the ingester
   warns, so the entry can be checked and removed.
+- **Mistyped dates in DRE** are listed there too, and corrected when the snapshot is built: DRE has Lei 83-C/2013 revoking
+  EBF 32.º and 42.º from 2004 instead of 2014, which made them look in force today. Answers that show a corrected date say so.
 
 Consolidated texts have no legal value. Always confirm in the Diário da República before relying on one.
 

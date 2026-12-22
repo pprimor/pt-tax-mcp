@@ -82,3 +82,34 @@ comparison must drop those rows. Notes ("Produção de efeitos …") and "Versã
 DRE files articles under the original chapter headings, not the 2003 renumbering: art. 9.º under
 "Capítulo III – Obrigações acessórias e fiscalização" (Portal: "Valor tributável"), art. 12.º under "Taxas" (Portal: art.
 22.º is "Taxas"). Article texts and headings are fine; only `path` is wrong.
+
+# Estatuto dos Benefícios Fiscais (2026-12-22)
+
+## Where it lives
+
+- DRE: `decreto-lei/1989-34554075` (ELI `dec-lei/215/1989/p/cons/<date>` redirects there), `DiplomaLegisId` 620928.
+  Latest consolidation 2026-08-17. 127 articles under `Diploma > Anexo`; articles 1–13 directly under `Diploma` are
+  DL 215/89's own. The chapter tree is right.
+- Portal: folder `bf_rep`, index `estatuto-dos-beneficios-fiscais-indice.aspx`, 127 article pages under several names
+  (`ebf-artigo-24-ordm-a`, `ebf-artigo-22-ordm`, `ebf-artigo-41-o-b`, `bf66c`, `ebf059j`).
+
+## History is usable from DL 108/2008 only
+
+- DL 108/2008 (published 2008-06-26, in force 2008-07-01) republished the EBF with new numbers: art. 46.º was about
+  property funds until then and is about urban buildings since.
+- The 1989 snapshot stamps base texts with the article's latest amendment: art. 22.º "Caixas de crédito agrícola mútuo"
+  (1989) comes with Lei 31/2024 and an in-force date of 2024-06-29.
+- Arts. 1.º and 2.º keep their 2001 wording (DL 198/2001) through the republication.
+
+## DRE defects in the current text
+
+| Article | Defect | Evidence |
+|---|---|---|
+| 32.º, 42.º | Revocation dated 2004-01-01 instead of 2014-01-01, so the articles seem to be in force today | Lei 83-C/2013, art. 210.º |
+| 66.º-A | Lei 42/2016's change dated 2011-01-01 instead of 2017-01-01 | Lei 42/2016, art. 227.º |
+| 59.º-D n.º 12 | Original wording (130 %); should be 140 %, with more expenses covered | Lei 110/2017, art. 2.º, absent from DRE's amendment list |
+| 44.º-A n.º 5 | The number is missing; the text is there | Portal, Declaração de Retificação 6/2015 |
+| 71.º | Alíneas a) and b) of the revoked n.º 6 (Lei 64-A/2008) are left behind, under n.º 7 | Lei 64-A/2008 |
+
+The misdated ones are corrected on ingest (`MISDATED` in `src/errata.ts`) and 59.º-D is an erratum there. The last two change
+nothing in substance.

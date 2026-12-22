@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { comparePortal, newestCitedAmendment, parseArticlePage, parseIndex, parseIndexPaths, whichIsNewer } from "../src/portal/scrape.ts";
 import { articlesOf } from "../src/dre/parse.ts";
+import { findCode } from "../src/codes.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`fixtures/${name}`, import.meta.url), "utf8");
 
@@ -179,4 +180,36 @@ test("when DRE and Portal differ, say which is newer if the dates show it", () =
   assert.equal(whichIsNewer({ changedBy: "Decreto-Lei n.º 287/2003", published: "2003-11-12" }, { ...portal, text: "1 - Texto." }), undefined);
   // Same law on both sides: no verdict.
   assert.equal(whichIsNewer({ changedBy: "Lei n.º 24-D/2022", published: "2022-12-30" }, portal), undefined);
+});
+
+test("EBF index: every article page, whatever its file name, and nothing else", () => {
+  const { folder, prefix, pages } = findCode("EBF")!.portal!;
+  const files = parseIndex(fixture("portal-ebf-index.html"), folder, prefix, pages).map((u) => u.split("/").at(-1)!);
+  assert.equal(files.length, 127);
+  for (const f of ["ebf-artigo-1-ordm-.aspx", "ebf-artigo-22-ordm.aspx", "ebf-artigo-24-ordm-a.aspx", "ebf-artigo-41-o-a.aspx", "bf66c.aspx", "ebf059j.aspx", "ebf46a.aspx"]) {
+    assert.ok(files.includes(f), f);
+  }
+  assert.ok(!files.some((f) => /rfai|indice|lei|oe2010|leg-comp|regime|investimento/.test(f)), files.join(" "));
+});
+
+test("EBF article pages: a letter after a space, a footnote number on the title", () => {
+  const a24 = parseArticlePage(fixture("portal-ebf24a.html"), "ebf24a")!;
+  assert.equal(a24.article, "24-A");
+  assert.equal(a24.heading, "Organismos de investimento coletivo de apoio ao arrendamento");
+  assert.match(a24.text, /^1 - São tributados em IRS ou IRC/);
+  const a62 = parseArticlePage(fixture("portal-ebf62.html"), "ebf62")!;
+  assert.equal(a62.article, "62");
+  assert.match(a62.heading, /^Dedução para efeitos da determinação do lucro tributável/);
+  assert.equal(parseArticlePage(fixture("portal-ebf66c.html"), "bf66c")!.article, "66-C");
+});
+
+test("a revocation note in bold is a revocation", () => {
+  const a = parseArticlePage(fixture("portal-ebf25.html"), "ebf25")!;
+  assert.equal(a.article, "25");
+  assert.equal(a.revoked, true, a.text);
+});
+
+test("a revoked paragraph whose note left only its full stop is a placeholder", () => {
+  const portal = "1 - (Revogado pela Lei n.º 83-C/2013, de 31 de Dezembro).\n\n2 - (Revogado pela Lei n.º 83-C/2013, de 31 de Dezembro).\n\n3 - As SCR podem deduzir.";
+  assert.equal(comparePortal("1 - (Revogado).\n2 - (Revogado).\n3 - As SCR podem deduzir.", { text: portal, notes: "" }).agree, true);
 });

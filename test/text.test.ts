@@ -85,3 +85,8 @@ test("Portal's provenance lines and brackets led by a (*) footnote marker, verba
   assert.equal(withoutAnnotations("mercado.»\n\n(*) - Artigo aditado pela Lei n.º 24-D/2022, de 30/12").trim(), "mercado.»");
   assert.equal(withoutAnnotations("anterior.\n\n[(*) - Aditado pela Lei n.º 66-B/2012 de 31 de dezembro]\n____").trim(), "anterior.\n\n\n____");
 });
+
+test("Portal's renumbering notes, and a provenance line run into the law's name, verbatim from the EBF pages", () => {
+  assert.equal(withoutAnnotations("a) Texto;\n– Renumerado pela Lei n.º 71/2018, de 31/12)\nb) Texto.\nRenumerado pela Lei n.º 71/2018, de 31/12)").replace(/\s+/g, " ").trim(), "a) Texto; b) Texto.");
+  assert.equal(withoutAnnotations("(**)Aditados peloDecreto-Lei n.º 167/2026, de 17 de").trim(), "");
+});

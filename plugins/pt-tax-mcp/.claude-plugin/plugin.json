@@ -1,7 +1,7 @@
 {
   "name": "pt-tax-mcp",
   "version": "1.1.2",
-  "description": "Verbatim, dated Portuguese tax law (CIRS, CIRC, CIVA, RITI, Selo) from the Diário da República, as an MCP server",
+  "description": "Verbatim, dated Portuguese tax law (CIRS, CIRC, CIVA, RITI, Selo, EBF) from the Diário da República, as an MCP server",
   "author": {
     "name": "pprimor"
   },
