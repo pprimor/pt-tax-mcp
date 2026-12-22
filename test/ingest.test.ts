@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { type CodeSource, findCode } from "../src/codes.ts";
 import type { Dre } from "../src/dre/client.ts";
 import { ingestCode } from "../src/dre/ingest.ts";
+import { openDb, writeCode } from "../src/store/db.ts";
+import { Store } from "../src/store/query.ts";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}.json`, import.meta.url), "utf8"));
 
@@ -50,4 +52,24 @@ test("EBF: a revocation DRE misdated to 2004 takes effect in 2014", async () => 
   assert.ok(a42.some((v) => v.revoked));
   // Art. 66.º-A isn't in these recordings: a correction that matches nothing is reported.
   assert.deepEqual(r.warnings.filter((w) => /misdate/.test(w)).map((w) => w.split(":")[0]), ["EBF 66-A"]);
+});
+
+test("EBF: a new amendment to an article older than the republication joins its amendment list", async () => {
+  const { dre } = recorded();
+  const consolidated = dre.consolidated.bind(dre);
+  dre.consolidated = async (id: string, date?: string) => {
+    const data = await consolidated(id, date);
+    if (date && date < "2026-12-30") return data;
+    // Art. 1.º, amended by a law to come.
+    const frag = data.LegConsBase.List.find((x: any) => x.ConsolidacaoFragmento.FullName.startsWith("Diploma > Anexo > ") && x.FragmentoVersao.Tituo === "Artigo 1.º");
+    const amendment = "Alterado pelo/a Artigo 9.º do/a [L]Lei n.º 99/2026  - Diário da República n.º 1/2026, Série I de 2026-12-30[/L], em vigor a partir de 2027-01-01";
+    frag.FragmentoVersao = { ...frag.FragmentoVersao, Id: "new", DataEntradaVigor: "2027-01-01T00:00:00Z", DataVersao: "2026-12-30T00:00:00Z" };
+    frag.ConsolidacaoFragmento.AssociacaoDescription = amendment;
+    frag.AlteracoesList.List.unshift(amendment);
+    return data;
+  };
+  const r = await ingestCode(dre, findCode("EBF")!, () => {});
+  const db = openDb(":memory:");
+  writeCode(db, "EBF", r.versions, r.info);
+  assert.deepEqual((new Store(db).amendments("EBF", "1") as any[]).map((a) => a.diploma), ["Lei n.º 99/2026", "Decreto-Lei n.º 198/2001"]);
 });

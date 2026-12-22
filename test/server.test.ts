@@ -61,7 +61,7 @@ before(async () => {
   assert.deepEqual(setPortalPaths(db, "CIS", cisPaths), ["7-A"], "an article missing from the index is reported");
   cisPaths.set("7-A", "Capítulo II");
   setPortalPaths(db, "CIS", cisPaths);
-  const ebfVersions = ["ebf-20080626.json", "ebf-20131231.json", "ebf-current.json"].flatMap((f) => {
+  const ebfVersions = ["ebf-20080626.json", "ebf-20131231.json", "ebf-20171229.json", "ebf-20181231.json", "ebf-current.json"].flatMap((f) => {
     const data = JSON.parse(fixture(f));
     correctDates(data, "Diploma > Anexo", MISDATED.filter((m) => m.code === "EBF"));
     return articlesOf(data, "Diploma > Anexo", "1989-07-01");
@@ -259,4 +259,34 @@ test("EBF: a revocation DRE misdated is served with the right date, and the corr
 
 test("EBF: DRE and Portal agree that an article is revoked", async () => {
   assert.match((await call("get_article", { code: "EBF", article: "25" })).text, /agrees that the article is revoked/);
+});
+
+test("EBF: a known error is named on the past versions it affects, and in the history", async () => {
+  for (const as_of of ["2018-06-30", "2020-06-30"]) {
+    const { text } = await call("get_article", { code: "EBF", article: "59-D", as_of });
+    assert.match(text, /Known error in DRE's consolidation/, as_of);
+    assert.match(text, /140 %.*Lei n\.º 110\/2017/s, as_of);
+  }
+  assert.match((await call("article_history", { code: "EBF", article: "59-D" })).text, /Known error.*140 %.*Lei n\.º 110\/2017/s);
+  // The article before the missed amendment is right.
+  assert.doesNotMatch((await call("article_history", { code: "EBF", article: "46" })).text, /Known error/);
+});
+
+test("EBF: contents and search before the 2008 republication say why articles are missing", async () => {
+  const toc = await call("table_of_contents", { code: "ebf", as_of: "2007-06-01" });
+  assert.match(toc.text, /- 1: Âmbito de aplicação/);
+  assert.match(toc.text, /renumbered/);
+  const empty = await call("table_of_contents", { code: "EBF", as_of: "2000-01-01" });
+  assert.equal(empty.isError, true);
+  assert.match(empty.text, /renumbered/);
+  assert.doesNotMatch(empty.text, /Unknown code/);
+  for (const query of ["benefícios fiscais", "xyzzy"]) {
+    for (const code of ["EBF", undefined]) {
+      assert.match((await call("search", { query, code, as_of: "2007-06-01" })).text, /renumbered/, `${query} ${code}`);
+    }
+  }
+  assert.doesNotMatch((await call("table_of_contents", { code: "EBF", as_of: "2008-07-01" })).text, /renumbered/);
+  assert.doesNotMatch((await call("search", { query: "benefícios fiscais", code: "EBF" })).text, /renumbered/);
+  assert.doesNotMatch((await call("search", { query: "benefícios fiscais", code: "CIRS", as_of: "2007-06-01" })).text, /renumbered/);
+  assert.match((await call("table_of_contents", { code: "NOPE" })).text, /Unknown code/);
 });

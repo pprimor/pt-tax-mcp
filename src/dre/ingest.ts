@@ -47,10 +47,13 @@ export async function ingestCode(dre: Dre, code: CodeSource, log: (m: string) =>
   }
   if (code.dre.since) {
     // Earlier amendments may be of another article that had the number. Keep the one behind a wording that outlived them.
+    // One cutoff per article, so that a later version's list still includes everything the earlier one's does.
+    const cutoff = new Map<string, string>();
     for (const v of versions) {
-      const from = v.changedBy && v.changedBy.published < start ? v.changedBy.published : start;
-      v.history = v.history.filter((h) => h.published >= from);
+      const from = cutoff.get(v.article) ?? start;
+      cutoff.set(v.article, v.changedBy && v.changedBy.published < from ? v.changedBy.published : from);
     }
+    for (const v of versions) v.history = v.history.filter((h) => h.published >= cutoff.get(v.article)!);
   }
   // Tax codes change every year; a consolidation with no change in years is probably a frozen copy.
   const lastChange = dates.at(-1)!;

@@ -2,11 +2,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { type Store, type Version, normalizeArticle } from "./store/query.ts";
-import { erratumFor, MISDATED } from "./errata.ts";
+import { ERRATA, erratumFor, MISDATED } from "./errata.ts";
 import { comparePortal, whichIsNewer } from "./portal/scrape.ts";
 import { dreUrl } from "./dre/client.ts";
 import { NAMED } from "./dre/parse.ts";
-import { findCode } from "./codes.ts";
+import { CODES, findCode } from "./codes.ts";
 
 const DISCLAIMER =
   "_Texto consolidado sem valor legal. Confirme no Diário da República (https://diariodarepublica.pt) antes de citar._";
@@ -93,6 +93,14 @@ export function createServer(store: Store, version: string): McpServer {
         "", "If this question is about a tax year, check whether the later amendment applies to the whole year (its transitional/entry-into-force articles). Fetch a version with `as_of`.");
     }
     if (v.in_force_to === null) out.push(...portalCheck(store, c, a, v));
+    else {
+      // Portal only has the current text, so there is no corrected wording to quote for a past version.
+      const erratum = erratumFor(c, a, v.id);
+      if (erratum) {
+        out.push("", "## ⚠ Known error in DRE's consolidation", `${erratum.issue} ${erratum.evidence}`,
+          "This past version has the error too. Don't quote the affected part of the text above; read its wording in the law cited.");
+      }
+    }
     return text(out.join("\n"));
   });
 
@@ -116,6 +124,10 @@ export function createServer(store: Store, version: string): McpServer {
         [v.revoked && "revogado", v.incomplete && "texto incompleto no DRE", v.effects_from && `efeitos ${v.effects_from}`].filter(Boolean).join(", ") + " |"),
       ...(note ? ["", `> ⚠ ${note}`] : []),
       ...misdatedNotes(c, a, versions),
+      ...ERRATA.flatMap((e) => {
+        const affected = versions.filter((v) => erratumFor(c, a, v.id) === e);
+        return affected.length ? ["", `> ⚠ Known error in DRE's text of ${affected.map(range).join(", ")}: ${e.issue} ${e.evidence}`] : [];
+      }),
       "",
       `## Amendments recorded by DRE (${amendments.length})`,
       ...amendments.map((m) => `- ${m.kind} por ${m.by_article ? m.by_article + " da " : ""}${link(m.diploma, m.url)} (publicado ${m.published}` +
@@ -136,9 +148,10 @@ export function createServer(store: Store, version: string): McpServer {
     },
   }, async ({ query, code, as_of, limit }) => {
     const rows = store.search(query, { code: code?.toUpperCase(), asOf: as_of, limit }) as any[];
-    if (!rows.length) return error(`Nothing matches "${query}". Try fewer or different Portuguese terms.`);
-    return text(rows.map((r) => `- **${r.code} ${articleLabel(r.article)}**${headed(r.article, r.heading)} ` +
-      `(${r.path ? `${r.path}; ` : ""}em vigor ${range(r)})\n  ${r.snippet}`).join("\n"));
+    const notes = startNotes(store, as_of, code);
+    if (!rows.length) return error([`Nothing matches "${query}". Try fewer or different Portuguese terms.`, ...notes].join("\n"));
+    return text([...rows.map((r) => `- **${r.code} ${articleLabel(r.article)}**${headed(r.article, r.heading)} ` +
+      `(${r.path ? `${r.path}; ` : ""}em vigor ${range(r)})\n  ${r.snippet}`), ...notes].join("\n"));
   });
 
   server.registerTool("recent_changes", {
@@ -185,17 +198,28 @@ export function createServer(store: Store, version: string): McpServer {
     inputSchema: { code: codeArg, as_of: DATE.optional() },
   }, async ({ code, as_of }) => {
     const rows = store.tableOfContents(code.toUpperCase(), as_of) as any[];
-    if (!rows.length) return error(`Unknown code ${code}. Use list_codes.`);
+    const notes = startNotes(store, as_of, code);
+    if (!rows.length) {
+      return error(notes.length ? [`No article of ${code.toUpperCase()} available for ${as_of}.`, ...notes].join("\n") : `Unknown code ${code}. Use list_codes.`);
+    }
     const out: string[] = [];
     let path = "";
     for (const r of rows) {
       if (r.path !== path) out.push("", `**${(path = r.path)}**`);
       out.push(`- ${r.article}: ${r.heading}${r.revoked ? " _(revogado)_" : ""}`);
     }
-    return text(out.join("\n").trim());
+    return text([...out, ...notes].join("\n").trim());
   });
 
   return server;
+}
+
+/** For a date before a code's history starts: why its articles are missing. All codes in the snapshot, or just `code`. */
+function startNotes(store: Store, asOf: string | undefined, code?: string): string[] {
+  if (!asOf) return [];
+  const present = new Set((store.codes() as { id: string }[]).map((c) => c.id));
+  return CODES.filter((c) => present.has(c.id) && (!code || c.id === code.toUpperCase()) && c.dre.since && asOf < c.dre.since.inForce)
+    .flatMap((c) => ["", `> ⚠ ${c.id}: most articles are missing for ${asOf}. ${c.dre.since!.note}`]);
 }
 
 /** Say which in-force dates shown were corrected, and what DRE has. */

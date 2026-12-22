@@ -29,11 +29,14 @@ test("an erratum whose DRE version is no longer current is reported stale; codes
 
 test("every EBF erratum names a DRE version that is current in the recorded consolidation", () => {
   const db = openDb(":memory:");
-  writeCode(db, "EBF", articlesOf(JSON.parse(fixture("ebf-current.json")), "Diploma > Anexo", "1989-07-01"),
+  const versions = ["ebf-20171229.json", "ebf-20181231.json", "ebf-current.json"].flatMap((f) => articlesOf(JSON.parse(fixture(f)), "Diploma > Anexo", "1989-07-01"));
+  writeCode(db, "EBF", versions,
     { name: "EBF", legisId: "620928", url: "https://dre/ebf", eli: "", consolidatedOn: "2026-08-17" });
   const ebf = ERRATA.filter((e) => e.code === "EBF");
   assert.deepEqual(ebf.map((e) => e.article), ["59-D"]);
   assert.deepEqual(staleErrata(new Store(db), ebf), []);
+  const typo = { ...ebf[0], olderVersions: ["1"] };
+  assert.deepEqual(staleErrata(new Store(db), [typo]), [typo], "an older version DRE doesn't have is reported too");
 });
 
 const FIX: Misdated = { code: "EBF", article: "42", diploma: "Lei n.º 83-C/2013", wrong: "2004-01-01", right: "2014-01-01", evidence: "y" };
