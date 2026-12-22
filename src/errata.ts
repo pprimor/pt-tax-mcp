@@ -11,6 +11,8 @@ export interface Erratum {
   article: string;
   /** DRE FragmentoVersao.Id of the faulty version */
   dreVersion: string;
+  /** Ids of earlier versions with the same error */
+  olderVersions?: string[];
   /** What is wrong in DRE's text */
   issue: string;
   /** How we know, citing the amending law */
@@ -36,20 +38,25 @@ export const ERRATA: Erratum[] = [
     code: "EBF",
     article: "59-D",
     dreVersion: "836602135",
+    olderVersions: ["114472400", "117596127"],
     issue: "DRE's consolidation has n.º 12 in its original wording (130 %): it misses the amendment that raised it to 140 % and widened the expenses covered, from 2018-01-01.",
     evidence: "Lei n.º 110/2017, art. 2.º, gave n.º 12 its current wording; the later amendments (Leis n.os 114/2017, 71/2018 and 82/2023) leave n.º 12 unchanged (\"12 - [...]\").",
   },
 ];
 
 export function erratumFor(code: string, article: string, dreVersion: string, errata = ERRATA): Erratum | undefined {
-  return errata.find((e) => e.code === code && e.article === article && e.dreVersion === dreVersion);
+  return errata.find((e) => e.code === code && e.article === article && (e.dreVersion === dreVersion || e.olderVersions?.includes(dreVersion)));
 }
 
-/** Errata whose DRE version is no longer the current one. Codes the snapshot doesn't have are skipped. */
+/** Errata whose DRE version is no longer the current one, or whose older versions DRE doesn't have. Codes the snapshot doesn't have are skipped. */
 export function staleErrata(store: Store, errata = ERRATA): Erratum[] {
   const codes = new Set((store.codes() as { id: string }[]).map((c) => c.id));
-  return errata.filter((e) => codes.has(e.code) &&
-    !store.history(e.code, e.article).some((v) => v.in_force_to === null && v.id === e.dreVersion));
+  return errata.filter((e) => {
+    if (!codes.has(e.code)) return false;
+    const history = store.history(e.code, e.article);
+    return !history.some((v) => v.in_force_to === null && v.id === e.dreVersion) ||
+      !!e.olderVersions?.some((id) => !history.some((v) => v.id === id));
+  });
 }
 
 /** An amendment DRE records with a mistyped entry-into-force date, corrected when the snapshot is built. */

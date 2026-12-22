@@ -49,7 +49,7 @@ for (const code of codes) {
 if (withIas) writeIas(db, await ingestIas(dre));
 db.prepare("insert or replace into meta (key, value) values ('built_at', ?)").run(new Date().toISOString());
 for (const e of staleErrata(new Store(db))) {
-  warnings.push(`${e.code} ${e.article}: DRE no longer serves version ${e.dreVersion}, named in src/errata.ts. ` +
+  warnings.push(`${e.code} ${e.article}: DRE no longer serves version ${[e.dreVersion, ...(e.olderVersions ?? [])].join(" or ")}, named in src/errata.ts. ` +
     "Check whether DRE fixed the error, then update or delete the entry.");
 }
 db.close();

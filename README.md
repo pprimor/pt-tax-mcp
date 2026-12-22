@@ -86,7 +86,7 @@ on a frequently amended article shows it quickly.
 - **Known errors in DRE's consolidation** are listed in `src/errata.ts`, each with the evidence from the amending law:
   CIVA 18.º is missing n.º 7, which DL 33/2025 kept unchanged, CIVA 1.º has alínea d) twice, and EBF 59.º-D n.º 12 misses
   Lei 110/2017's amendment (130 % instead of 140 %). For these, `get_article`
-  says what is wrong and quotes Portal's text. Each entry names the faulty DRE version; when DRE replaces it, the ingester
+  says what is wrong and quotes Portal's text (for a past version with the same error, it names the law to read). Each entry names the faulty DRE version; when DRE replaces it, the ingester
   warns, so the entry can be checked and removed.
 - **Mistyped dates in DRE** are listed there too, and corrected when the snapshot is built: DRE has Lei 83-C/2013 revoking
   EBF 32.º and 42.º from 2004 instead of 2014, which made them look in force today. Answers that show a corrected date say so.
