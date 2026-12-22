@@ -9,6 +9,9 @@ export interface CodeSource {
     key: string;
     /** Fragment path under which the code's articles live. */
     root: string;
+    /** Where the code's history starts, when DRE's earlier versions are unusable: the publication and entry into
+     *  force of the text it starts from, and why, for answers about earlier dates. */
+    since?: { published: string; inForce: string; note: string };
     /** Fragments outside `root` kept as named articles (CIS's Tabela Geral). */
     named?: (NamedFragment & { /** Why versions before `from` are missing, for answers about earlier dates. */ note?: string })[];
   };
@@ -18,6 +21,8 @@ export interface CodeSource {
     index: string;
     /** Article page file prefix: irs68.aspx → "irs". */
     prefix: string;
+    /** Article page file names (lowercase), when one prefix doesn't cover them. */
+    pages?: RegExp;
     /** Pages outside the prefix pattern, by article id: { "53": "artigo-53-o-do-civa.aspx" }. */
     extraPages?: Record<string, string>;
     /** Take chapter/section paths from the Portal index: DRE's are wrong for this code. */
@@ -78,6 +83,30 @@ export const CODES: CodeSource[] = [
     },
     // DRE files CIS articles under its 1999 chapters, before the 2003 renumbering; Portal's index has the current ones.
     portal: { folder: "selo", index: "codigo-do-imposto-do-selo-indice.aspx", prefix: "selo", extraPages: { TGIS: "ccod-selo-tabgiselo.aspx" }, paths: true },
+  },
+  {
+    // ELI dec-lei/215/1989 redirects to /dr/legislacao-consolidada/decreto-lei/1989-34554075. See spike/FINDINGS.md.
+    id: "EBF",
+    name: "Estatuto dos Benefícios Fiscais",
+    dre: {
+      tipo: "decreto-lei",
+      key: "1989-34554075",
+      root: "Diploma > Anexo",
+      since: {
+        published: "2008-06-26",
+        inForce: "2008-07-01",
+        note: "Decreto-Lei n.º 108/2008 (in force 2008-07-01) republished the EBF and renumbered its articles, so an earlier " +
+          "article with this number may be about something else, and DRE misdates some of the earlier texts. " +
+          "For an earlier date, read the EBF as then in force in the Diário da República.",
+      },
+    },
+    portal: {
+      folder: "bf_rep",
+      index: "estatuto-dos-beneficios-fiscais-indice.aspx",
+      prefix: "ebf",
+      // ebf-artigo-24-ordm-a, ebf-artigo-22-ordm, ebf-artigo-41-o-b, bf66c, ebf059j
+      pages: /^(?:ebf-artigo-\d+-(?:ordm|o)(?:-[a-z]?)?|e?bf\d+[a-z]{0,2})\.aspx$/,
+    },
   },
 ];
 

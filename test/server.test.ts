@@ -9,6 +9,7 @@ import { createServer } from "../src/server.ts";
 import { parseIasPortaria } from "../src/dre/ias.ts";
 import { openDb, setPortalPaths, writeCode, writeIas, writePortal } from "../src/store/db.ts";
 import { findCode } from "../src/codes.ts";
+import { correctDates, MISDATED } from "../src/errata.ts";
 import { parseIndexPaths } from "../src/portal/scrape.ts";
 import { Store } from "../src/store/query.ts";
 
@@ -60,6 +61,16 @@ before(async () => {
   assert.deepEqual(setPortalPaths(db, "CIS", cisPaths), ["7-A"], "an article missing from the index is reported");
   cisPaths.set("7-A", "Capítulo II");
   setPortalPaths(db, "CIS", cisPaths);
+  const ebfVersions = ["ebf-20080626.json", "ebf-20131231.json", "ebf-current.json"].flatMap((f) => {
+    const data = JSON.parse(fixture(f));
+    correctDates(data, "Diploma > Anexo", MISDATED.filter((m) => m.code === "EBF"));
+    return articlesOf(data, "Diploma > Anexo", "1989-07-01");
+  });
+  writeCode(db, "EBF", ebfVersions, { name: "Estatuto dos Benefícios Fiscais", legisId: "620928", url: "https://dre/ebf", eli: "", consolidatedOn: "2026-08-17" });
+  writePortal(db, "EBF", [
+    parseArticlePage(fixture("portal-ebf25.html"), "https://portal/ebf25.aspx")!,
+    { article: "42", heading: "", text: "(Revogado pela lei n.º 83-C/2013 - 31/12)", notes: "", revoked: true, url: "https://portal/ebf42.aspx" },
+  ]);
   writeIas(db, [parseIasPortaria(JSON.parse(fixture("ias-2017.json")), 2017), parseIasPortaria(JSON.parse(fixture("ias-2026.json")), 2026)]);
   const server = createServer(new Store(db), "test");
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -225,4 +236,27 @@ test("get_article: when DRE and Portal differ, the dates say which is behind", a
   assert.match(text, /Portal das Finanças differs/);
   assert.match(text, /Portal cites Lei n\.º 50\/2026 \(2026-08-01\), newer than DRE's version \(Lei n\.º 82\/2023/);
   assert.doesNotMatch(text, /One of the two may be out of date/);
+});
+
+test("EBF: no version before the 2008 republication, and the answer says why", async () => {
+  const { text, isError } = await call("get_article", { code: "EBF", article: "46", as_of: "2007-12-31" });
+  assert.equal(isError, true);
+  assert.match(text, /Earliest version available starts 2008-07-01/);
+  assert.match(text, /Decreto-Lei n\.º 108\/2008.*renumbered/);
+  assert.match((await call("get_article", { code: "EBF", article: "46", as_of: "2008-07-01" })).text, /Prédios urbanos construídos/);
+  assert.match((await call("article_history", { code: "EBF", article: "46" })).text, /renumbered/);
+});
+
+test("EBF: a revocation DRE misdated is served with the right date, and the correction is disclosed", async () => {
+  const now = (await call("get_article", { code: "EBF", article: "42" })).text;
+  assert.match(now, /\*\*Revogado\*\* por .*Lei n\.º 83-C\/2013.* a partir de 2014-01-01/);
+  assert.match(now, /DRE dates .*Lei n\.º 83-C\/2013.* 2004-01-01/);
+  assert.match(now, /agrees that the article is revoked/);
+  const before = (await call("get_article", { code: "EBF", article: "42", as_of: "2013-12-31" })).text;
+  assert.doesNotMatch(before, /Revogado\*\*|DRE dates/);
+  assert.match((await call("article_history", { code: "EBF", article: "42" })).text, /DRE dates .*2004-01-01/);
+});
+
+test("EBF: DRE and Portal agree that an article is revoked", async () => {
+  assert.match((await call("get_article", { code: "EBF", article: "25" })).text, /agrees that the article is revoked/);
 });

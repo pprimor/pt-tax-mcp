@@ -1,8 +1,8 @@
 # pt-tax: a lei fiscal portuguesa, à letra, no Claude e no ChatGPT
 
 Os assistentes de IA respondem a perguntas fiscais com o que aprenderam há meses, e a lei muda todos os anos.
-Este conector dá-lhes o texto em vigor do **CIRS, CIRC, CIVA (com as Listas I e II), RITI e Código do Imposto do Selo
-(com a Tabela Geral)**, tirado do Diário da República, com o diploma que alterou cada artigo e as datas de vigência
+Este conector dá-lhes o texto em vigor do **CIRS, CIRC, CIVA (com as Listas I e II), RITI, Código do Imposto do Selo
+(com a Tabela Geral) e Estatuto dos Benefícios Fiscais (EBF)**, tirado do Diário da República, com o diploma que alterou cada artigo e as datas de vigência
 de cada redação. Também sabe o valor do IAS de cada ano, desde 2017.
 
 É gratuito e não pede conta nem instalação: basta colar um endereço nas definições do Claude ou do ChatGPT.
@@ -67,7 +67,8 @@ Os nomes dos menus estão aqui em inglês. Com a interface em português aparece
   pergunte "De quando são os dados da Lei fiscal PT?".
 - O histórico começa na consolidação de base de cada código (a republicação de 2014, no CIRS e no CIRC).
   A Tabela Geral do Imposto do Selo começa em 2023.
-- Ainda não inclui a LGT, o EBF, o CIMI, o CIMT, o CPPT nem o RGIT.
+  O EBF começa em julho de 2008, quando o Decreto-Lei n.º 108/2008 o republicou e renumerou os artigos.
+- Ainda não inclui a LGT, o CIMI, o CIMT, o CPPT nem o RGIT.
 - É um serviço gratuito, mantido por uma pessoa, sem garantia de disponibilidade.
 
 Problemas ou sugestões: [abra uma issue no GitHub](https://github.com/pprimor/pt-tax-mcp/issues).

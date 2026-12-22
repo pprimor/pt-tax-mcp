@@ -26,9 +26,9 @@ export interface PortalArticle {
  * pre-republication folder (e.g. /irs/ instead of /cirs_rep/); the file names are the same, so
  * every link is mapped into the code's current folder.
  */
-export function parseIndex(html: string, folder: string, prefix: string): string[] {
+export function parseIndex(html: string, folder: string, prefix: string,
+  page = new RegExp(`^${prefix}\\d+[a-z]{0,2}(-\\d+)?\\.aspx$`)): string[] {
   const urls = new Set<string>();
-  const page = new RegExp(`^${prefix}\\d+[a-z]{0,2}(-\\d+)?\\.aspx$`);
   for (const a of parse(html).querySelectorAll("a[href]")) {
     const href = a.getAttribute("href")!;
     const file = href.split("/").at(-1)!.toLowerCase();
@@ -103,8 +103,9 @@ export function parseArticlePage(html: string, url: string, article?: string): P
   const all = htmlToMarkdown(body.innerHTML).split("\n");
   const panel = all.findIndex((l) => /^[*\s|]*(?:\[\s*\+\s*info\s*\]|Vers[ãa]o (?:em vigor )?at[ée]|Reda[çc][õo]es anteriores|Cont[ée]m as altera|Artigo alterado por)/i.test(l));
   const lines = panel < 0 ? all : all.slice(0, panel);
-  // "Artigo 63.º-A (*)": a footnote marker on the title line.
-  const bare = (l: string) => l.replace(/\*\*/g, "").replace(/\s*\(\*+\)\s*$/, "").trim();
+  // "Artigo 63.º-A (*)", "Artigo 62.º (1)", "Artigo 24.º A*": a footnote marker on the title line, a letter after a space.
+  const bare = (l: string) => l.replace(/\*\*/g, "").replace(/\s*(?:\((?:\*+|\d)\)|\*)\s*$/, "").trim()
+    .replace(/^(Artigo\s+\d+\.?\s*º)\s+([A-Z]{1,2})$/, "$1-$2");
 
   // CIVA's lists page has no article title and continues with annexes A–G and other regimes.
   if (article === LISTS) {
@@ -147,14 +148,14 @@ function withNotes(article: string, heading: string, rest: string[], url: string
   // Keep real notes (transitional provisions); drop the "see the pre-2015 wording here" link note.
   const notes = n < 0 ? "" : rest.slice(n).join("\n").split(/\n(?=[\s*()-]*(?:Nota\b|Norma transit|Produ[çc][ãa]o de efeitos))/i)
     .filter((note) => !/consulte aqui o mesmo artigo/i.test(note)).join("\n").trim();
-  const revoked = /^\(?\s*revogad[oa]\b/i.test(text) && !/^\s*\d+\s*-/m.test(withoutAnnotations(text));
+  const revoked = /^[*\s]*\(?\s*revogad[oa]\b/i.test(text) && !/^\s*\d+\s*-/m.test(withoutAnnotations(text));
   return { article, heading, text, notes, revoked, url };
 }
 
 /** A code's Portal pages, and, when the code takes its chapters from Portal (`portal.paths`), each article's path on the index. */
 export async function scrapeCode(code: CodeSource, opts: { fetch?: typeof fetch; minInterval?: number; concurrency?: number; log?: (m: string) => void } = {}): Promise<{ articles: PortalArticle[]; paths: Map<string, string> | null }> {
   if (!code.portal) return { articles: [], paths: null };
-  const { folder, index, prefix } = code.portal;
+  const { folder, index, prefix, pages: pageNames } = code.portal;
   const f = opts.fetch ?? fetch, gap = opts.minInterval ?? 550, log = opts.log ?? console.error;
   // The server takes seconds per page: let a few requests overlap, but never start more than one per `gap` ms.
   let nextStart = 0;
@@ -169,7 +170,7 @@ export async function scrapeCode(code: CodeSource, opts: { fetch?: typeof fetch;
   };
   const extra = Object.entries(code.portal.extraPages ?? {}).map(([article, file]) => ({ article, url: `${BASE}${folder}/Pages/${file}` }));
   const indexHtml = (await get(`${BASE}${folder}/Pages/${index}`)) ?? "";
-  const indexed = parseIndex(indexHtml, folder, prefix);
+  const indexed = parseIndex(indexHtml, folder, prefix, pageNames);
   const paths = code.portal.paths ? parseIndexPaths(indexHtml) : null;
   if (!indexed.length) throw new Error(`${code.id}: no article links on the Portal index`);
   // Extra pages first, so they win over a same-numbered page from the index.

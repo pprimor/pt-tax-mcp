@@ -86,7 +86,7 @@ const ABBREVIATED_PROVENANCE = new RegExp(
   String.raw`\(?\s*Red\.\s*(?:Lei|Decl\.?\s*Re?c?tifica[çc][ãa]o) n\.?º\s*[\d\w-]+\/\d{4},? de \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?| de (?:${MONTH}))\s*\)?`, "gi");
 // A whole line of provenance with no parentheses, possibly bold or led by "-", "*" or "(*)": "**(*) Artigo aditado pela** **Lei n.º 7-A/2016
 // de 30 de março**", " - Artigo aditado pela Lei n.º 24-D/2022, de 30/12", "* Epígrafe alterada pelo Decreto-Lei n.º 41/2016, de 1 de agosto".
-const PROVENANCE_LINE = /^[\s*\-–]*(?:\(\*+\)[\s\-–]*)?(?:Artigo aditado|Aditad[oa]|Reda[çc][ãa]o dada|Ep[ií]grafe alterada)\s*pel[oa]\**\s[^\n]{0,200}$/gim;
+const PROVENANCE_LINE = /^[\s*\-–]*(?:\(\*+\)[\s\-–]*)?(?:Artigo aditado|Aditad[oa]s?|Renumerad[oa]|Reda[çc][ãa]o dada|Ep[ií]grafe alterada)\s*pel[oa]\**(?:\s|(?=Decreto|Lei))[^\n]{0,200}$/gim;
 // Bracketed provenance, on its own line or after the text: "[ - Aditado pela Lei n.º 66-B/2012 de 31 de dezembro]",
 // "[Anterior alínea h) - Redação da Lei n.º 22/2017, de 23 de maio]".
 const BRACKETED_PROVENANCE = /\[\s*(?:\(\*+\)\s*)?-?\s*(?:Anterior [^\]]{0,40}?-\s*)?(?:Aditad[oa]|Reda[çc][ãa]o|Revogad[oa]|Revoga[çc][ãa]o)[^\]]{0,200}?(?:Lei|Decreto|Declara)[^\]]{0,120}\]/gi;
@@ -110,7 +110,7 @@ export function withoutAnnotations(s: string): string {
 const LABEL = String.raw`[ \t]*(?:\d+(?:\.º)?(?:-[A-Z])?\*?[ \t]*[-–—]|[a-z]{1,2}\))`;
 const REVOKED = String.raw`[(\[]?[ \t]*revogad[oa]s?[ \t]*\.?[ \t]*[)\]]?[ \t]*[.;]*`;
 const PLACEHOLDER = new RegExp(
-  String.raw`^${LABEL}\s*${REVOKED}[ \t]*$|^${LABEL}[ \t]*$(?=[\s.\-–—]*(?:^${LABEL}|(?![\s\S])))`, "gim");
+  String.raw`^${LABEL}\s*${REVOKED}[ \t]*$|^${LABEL}[ \t]*\.[ \t]*$|^${LABEL}[ \t]*$(?=[\s.\-–—]*(?:^${LABEL}|(?![\s\S])))`, "gim");
 
 export function withoutPlaceholders(s: string): string {
   return s.replace(PLACEHOLDER, "");
