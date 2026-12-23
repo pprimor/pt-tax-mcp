@@ -113,3 +113,14 @@ DRE files articles under the original chapter headings, not the 2003 renumbering
 
 The misdated ones are corrected on ingest (`MISDATED` in `src/errata.ts`) and 59.º-D is an erratum there. The last two change
 nothing in substance.
+
+## CIRC: defects in DRE's consolidation (checked 2026-12-23)
+
+| Article | Defect | Evidence |
+|---|---|---|
+| 92.º | DL 162/2014's change dated 1992-11-05 instead of 2014-11-05 | Published 2014-10-31 with no date of entry into force: 5th day after publication (Lei 74/98, art. 2.º n.º 2) |
+| 9.º | Shown as revoked by DL 162/2014 | Its art. 7.º revokes art. 9.º of Lei 2/2014 (the republishing law), not of the code |
+| 9.º | Still has the 2014 wording: misses Lei 7-A/2016 (n.º 4), DL 163/2019 (n.º 1 c) and d)) and Lei 82/2023 (n.º 1 d)) | The laws, and Portal's `CIRC_2R/Pages/irc9.aspx`. DRE applied DL 163/2019 to art. 9.º of Lei 2/2014 ("Diploma > Artigo 9.º") |
+
+The first is in `MISDATED`, the second in `MISATTRIBUTED` and the third in `ERRATA` (`src/errata.ts`). The snapshot has no
+Portal texts for the CIRC, so the erratum quotes the correct wording itself. No other article of Lei 2/2014 has later changes.

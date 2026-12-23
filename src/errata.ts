@@ -42,6 +42,17 @@ export const ERRATA: Erratum[] = [
     issue: "DRE's consolidation has n.º 12 in its original wording (130 %): it misses the amendment that raised it to 140 % and widened the expenses covered, from 2018-01-01.",
     evidence: "Lei n.º 110/2017, art. 2.º, gave n.º 12 its current wording; the later amendments (Leis n.os 114/2017, 71/2018 and 82/2023) leave n.º 12 unchanged (\"12 - [...]\").",
   },
+  {
+    code: "CIRC",
+    article: "9",
+    dreVersion: "1179968175",
+    issue: "DRE's consolidation still has the 2014 wording and misses three amendments. " +
+      "From 2016-03-31, n.º 4 reads: \"O Estado, atuando através da Agência de Gestão da Tesouraria e da Dívida Pública - IGCP, E. P. E., está isento de IRC no que respeita a rendimentos de capitais decorrentes de operações de swap, operações cambiais a prazo e operações de reporte de valores mobiliários, tal como são definidos para efeitos de IRS.\" " +
+      "From 2020-01-01, n.º 1, alínea c) reads: \"As instituições de segurança social e previdência a que se referem os artigos 94.º e 106.º da Lei n.º 4/2007, de 16 de janeiro;\" and alínea d): \"Os fundos de capitalização e os rendimentos de capitais administrados pelas instituições de segurança social e de previdência a que se referem os artigos 94.º e 106.º da Lei n.º 4/2007, de 16 de janeiro.\" " +
+      "From 2024-01-01, alínea d) ends: \"[...] de 16 de janeiro, incluindo os juros decorrentes da remuneração de dívida pública pagos a estas entidades.\"",
+    evidence: "The wordings are those of Lei n.º 7-A/2016, art. 133.º (n.º 4), Decreto-Lei n.º 163/2019, art. 2.º (alíneas c) and d)), and Lei n.º 82/2023, art. 237.º (alínea d)). " +
+      "DRE applied the 2019 one to art. 9.º of Lei n.º 2/2014, the law that republished the code, instead of the code's own art. 9.º.",
+  },
 ];
 
 export function erratumFor(code: string, article: string, dreVersion: string, errata = ERRATA): Erratum | undefined {
@@ -72,6 +83,14 @@ export interface Misdated {
 }
 
 export const MISDATED: Misdated[] = [
+  {
+    code: "CIRC",
+    article: "92",
+    diploma: "Decreto-Lei n.º 162/2014",
+    wrong: "1992-11-05",
+    right: "2014-11-05",
+    evidence: "Decreto-Lei n.º 162/2014 was published on 2014-10-31 and fixes no date of entry into force, so it entered into force on the 5th day after publication (Lei n.º 74/98, art. 2.º n.º 2).",
+  },
   {
     code: "EBF",
     article: "32",
@@ -124,4 +143,44 @@ export function correctDates(data: any, root: string, fixes: Misdated[]): Misdat
     }
   }
   return [...applied];
+}
+
+/** An amendment DRE records on an article of the code that the law never made to it. Left out when the snapshot is built. */
+export interface Misattributed {
+  code: string;
+  article: string;
+  /** DRE's word for it, e.g. "Revogado" */
+  kind: string;
+  diploma: string;
+  /** How we know, citing the amending law */
+  evidence: string;
+}
+
+export const MISATTRIBUTED: Misattributed[] = [
+  {
+    code: "CIRC",
+    article: "9",
+    kind: "Revogado",
+    diploma: "Decreto-Lei n.º 162/2014",
+    evidence: "Its art. 7.º revokes \"O artigo 9.º da Lei n.º 2/2014\", the law that republished the code, not art. 9.º of the code, which stayed in force.",
+  },
+];
+
+/** Remove misattributed amendments from a consolidation response, in place: the version each made and every mention. Returns those found. */
+export function dropMisattributed(data: any, root: string, wrong: Misattributed[]): Misattributed[] {
+  const found = new Set<Misattributed>();
+  if (!wrong.length) return [];
+  data.LegConsBase.List = data.LegConsBase.List.filter(({ ConsolidacaoFragmento: c, FragmentoVersao: v, AlteracoesList: list }: any) => {
+    if (!c.FullName?.startsWith(root + " > ")) return true;
+    const article = parseArticleTitle(v.Tituo ?? "")?.article;
+    const isWrong = (raw: string) => {
+      const a = parseAmendment(raw);
+      const w = wrong.find((w) => w.article === article && w.kind === a?.kind && w.diploma === a.diploma);
+      if (w) found.add(w);
+      return !!w;
+    };
+    if (list?.List) list.List = list.List.filter((raw: string) => !isWrong(raw));
+    return !isWrong(c.AssociacaoDescription ?? "");
+  });
+  return [...found];
 }

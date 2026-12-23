@@ -2,7 +2,7 @@
 import { htmlToMarkdown } from "../text.ts";
 
 export interface Amendment {
-  kind: string; // "Alterado", "Aditado", "Revogado", "Retificado", ...
+  kind: string; // "Alterado", "Aditado", "Revogado", "Retificado", "Reposto em Vigor", ...
   byArticle: string | null; // article of the amending diploma, e.g. "Artigo 71.º"
   diploma: string; // "Lei n.º 73-A/2025"
   url: string | null; // DRE path of the amending diploma
@@ -60,7 +60,7 @@ export function parseArticleTitle(title: string): { article: string; num: number
 export function parseAmendment(raw: string): Amendment | null {
   const href = raw.match(/href="([^"]+)"/)?.[1] ?? null;
   const plain = raw.replace(/<[^>]+>/g, "").replace(/\[\/?L\]/g, "").replace(/\s+/g, " ").trim();
-  const m = plain.match(/^(\S+) pel[oa](?:\/a)? (?:(.+?) do\/a )?(.+?) - Diário da República .*? de (\d{4}-\d{2}-\d{2})(.*)$/);
+  const m = plain.match(/^(\S+(?: em Vigor)?) pel[oa](?:\/a)? (?:(.+?) do\/a )?(.+?) - Diário da República .*? de (\d{4}-\d{2}-\d{2})(.*)$/);
   if (!m) return null;
   const rest = m[5];
   return {

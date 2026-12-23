@@ -73,3 +73,39 @@ test("EBF: a new amendment to an article older than the republication joins its 
   writeCode(db, "EBF", r.versions, r.info);
   assert.deepEqual((new Store(db).amendments("EBF", "1") as any[]).map((a) => a.diploma), ["Lei n.º 99/2026", "Decreto-Lei n.º 198/2001"]);
 });
+
+/**
+ * CIRC as recorded: arts. 9.º and 92.º at each date they changed on, up to 2016. The base text is from the
+ * 2014-03-13 snapshot: DRE's 2014-01-16 one labels it with the latest amendment, and ingestion keeps the later copy.
+ */
+function recordedCirc() {
+  return {
+    consolidatedInfo: async () => ({ DiplomaFrag: { DiplomaLegisId: "571007", ELI: "eli" }, DiarioRepublica: { DataPublicacao: "2014-01-16T00:00:00Z" } }),
+    consolidated: async (_: string, date?: string) =>
+      fixture(date === "2014-01-16" ? "circ-20140313" : date === "2014-10-31" ? "circ-20141031" : date === "2016-03-30" ? "circ-20160330" : "circ-current"),
+  } as unknown as Dre;
+}
+
+test("CIRC: DL 162/2014 changed art. 92.º in 2014, not 1992, and never revoked art. 9.º", async () => {
+  const r = await ingestCode(recordedCirc(), findCode("CIRC")!, () => {});
+  const db = openDb(":memory:");
+  writeCode(db, "CIRC", r.versions, r.info);
+  const store = new Store(db);
+  const spans = (a: string) => store.history("CIRC", a).map((v) => [v.in_force_from, v.in_force_to, v.changed_by, v.revoked]);
+  assert.deepEqual(spans("92").slice(0, 2), [["2014-01-16", "2014-11-04", null, 0], ["2014-11-05", "2023-05-17", "Decreto-Lei n.º 162/2014", 0]]);
+  assert.deepEqual(spans("9"), [["2014-01-16", "2016-03-30", null, 0], ["2016-03-31", null, "Lei n.º 7-A/2016", 0]]);
+  assert.deepEqual((store.amendments("CIRC", "9") as any[]).map((a) => a.diploma), ["Lei n.º 7-A/2016"]);
+  assert.deepEqual(r.warnings.filter((w) => /errata\.ts/.test(w)), []);
+});
+
+test("CIRC: when DRE removes the false revocation, the correction is reported as obsolete", async () => {
+  const dre = recordedCirc(), consolidated = dre.consolidated.bind(dre);
+  dre.consolidated = async (id: string, date?: string) => {
+    const data = await consolidated(id, date), revocation = /^Revogado .*162\/2014/;
+    data.LegConsBase.List = data.LegConsBase.List.filter((x: any) => !revocation.test(x.ConsolidacaoFragmento.AssociacaoDescription ?? ""));
+    for (const x of data.LegConsBase.List) if (x.AlteracoesList?.List) x.AlteracoesList.List = x.AlteracoesList.List.filter((a: string) => !revocation.test(a));
+    return data;
+  };
+  const r = await ingestCode(dre, findCode("CIRC")!, () => {});
+  assert.deepEqual(r.warnings.filter((w) => /errata\.ts/.test(w)).map((w) => w.split(":")[0]), ["CIRC 9"]);
+});
