@@ -147,8 +147,9 @@ a snapshot at either of those paths.
 ## Develop
 
 A release bumps the version in `package.json`, `server.json` (twice), and the plugin's `plugin.json` and `.mcp.json`;
-`test/release.test.ts` fails until they agree. Publish to npm first, then `mcp-publisher publish`, then push a
-`v<version>` tag, which deploys the hosted instance.
+`test/release.test.ts` fails until they agree. Then push a `v<version>` tag: it deploys the hosted instance, and
+`publish.yml` publishes to npm and then to the MCP Registry. If that fails half way, run the workflow again: it skips what
+is already published. New plugin installs fail from the push to `main` until npm has the version, so push both together.
 
 ```sh
 pnpm install
