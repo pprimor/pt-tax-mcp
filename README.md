@@ -77,8 +77,8 @@ on a frequently amended article shows it quickly.
   per-article versions. Read through the site's own JSON services, the way LawAgents/pt figured out
   ([LawAgents/pt](https://github.com/LawAgents/pt), MIT).
 - **Portal das Finanças**: the Tax Authority's (AT) own consolidation of the current text, used as a cross-check. Amounts must match exactly;
-  Portal's provenance annotations, revocation placeholders and pre-1990-agreement spelling are ignored. In December 2026 the two agree on 662 of 695
-  current articles (CIRS 192/195, CIRC 157/171, CIVA 118/124, CIS 71/78, EBF 124/127). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º; CIRC 87.º-A, 105.º-A),
+  Portal's provenance annotations, revocation placeholders and pre-1990-agreement spelling are ignored. In December 2026 the two agree on 663 of 695
+  current articles (CIRS 192/195, CIRC 158/171, CIVA 118/124, CIS 71/78, EBF 124/127). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º; CIRC 87.º-A, 105.º-A),
   Portal notes inline in the text, Portal not yet showing a recent amendment (CIRS 78.º-A, Lei 67/2026: `get_article` says DRE's text is the newer one when the
   dates show it), and real differences:
   CIVA 78.º n.º 8; CIS 7.º n.º 6, which DRE has and Portal doesn't; and the Tabela Geral, where DRE's verba 29.2 runs into

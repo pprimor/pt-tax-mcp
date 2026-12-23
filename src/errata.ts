@@ -233,6 +233,8 @@ export interface Unrecorded {
   amendment: string;
   /** What DRE has instead, and how we know, citing the amending law */
   evidence: string;
+  /** What to know about the text shown for the time before the amendment, once corrected */
+  shown?: string;
 }
 
 export const UNRECORDED: Unrecorded[] = [
@@ -245,7 +247,8 @@ export const UNRECORDED: Unrecorded[] = [
     inForce: "2015-01-01",
     amendment: 'Alterado pelo/a Artigo 192.º do/a [L]<a href="/dr/detalhe/lei/82-b-2014-66016527">Lei n.º 82-B/2014  - Diário da República n.º 252/2014, 1º Suplemento, Série I de 2014-12-31</a>[/L], em vigor a partir de 2015-01-01',
     evidence: "DRE shows the rate of 21 % from 2014-01-21, with Declaração de Retificação n.º 18/2014, but that only reworded n.º 3 (\"regras europeias aplicáveis em matéria de auxílios de minimis\"). " +
-      "Lei n.º 2/2014 set the rate at 23 % for 2014; Lei n.º 82-B/2014, art. 192.º, lowered it to 21 % from 2015-01-01. The text shown for 2014 is the one before the rectification.",
+      "Lei n.º 2/2014 set the rate at 23 % for 2014; Lei n.º 82-B/2014, art. 192.º, lowered it to 21 % from 2015-01-01.",
+    shown: "The text shown for 2014 is the one before the rectification.",
   },
 ];
 

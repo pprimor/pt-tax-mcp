@@ -236,11 +236,15 @@ function misattributedNotes(code: string, article: string): string[] {
     .flatMap((m) => ["", `> ⚠ DRE records this article as "${m.kind}" by ${m.diploma}; that is an error and is left out here. ${m.evidence}`]);
 }
 
-/** Say that a law DRE left out was added, for the version it starts and the one before it. */
+/** Say that a law DRE left out was added, for the version it starts and the one before it; or, in a snapshot built before that, that the dates are wrong. */
 function unrecordedNotes(code: string, article: string, shown: Version[]): string[] {
-  return UNRECORDED.filter((u) => u.code === code && u.article === article &&
-    shown.some((v) => v.id === u.dreVersion || (v.in_force_to !== null && v.in_force_to < u.inForce)))
-    .flatMap((u) => ["", `> ⚠ DRE doesn't record ${u.diploma}'s change to this article, in force from ${u.inForce}; the dates shown here are corrected. ${u.evidence}`]);
+  return UNRECORDED.filter((u) => u.code === code && u.article === article).flatMap((u) => {
+    const says = `DRE doesn't record ${u.diploma}'s change to this article, in force from ${u.inForce}`;
+    const wrong = shown.find((v) => v.id === u.dreVersion && v.in_force_from !== u.inForce);
+    if (wrong) return ["", `> ⚠ ${says}: the version shown from ${wrong.in_force_from} is wrong before that date, and its text applies only from ${u.inForce}. ${u.evidence}`];
+    if (!shown.some((v) => v.id === u.dreVersion || (v.in_force_to !== null && v.in_force_to < u.inForce))) return [];
+    return ["", `> ⚠ ${says}; the dates shown here are corrected. ${u.evidence}${u.shown ? ` ${u.shown}` : ""}`];
+  });
 }
 
 /**

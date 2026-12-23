@@ -356,3 +356,19 @@ test("CIRC 87: the law DRE doesn't record is disclosed, before and after it", as
   assert.doesNotMatch((await call("get_article", { code: "CIRC", article: "87" })).text, /DRE doesn't record/);
   assert.match((await call("article_history", { code: "CIRC", article: "87" })).text, /DRE doesn't record Lei n\.º 82-B\/2014/);
 });
+
+test("CIRC 87 in a snapshot built before the correction: the dates are said to be wrong, not corrected", async () => {
+  const db = openDb(":memory:");
+  const versions = ["circ-20140313.json", "circ-20160330.json", "circ-current.json"].flatMap((f) => articlesOf(JSON.parse(fixture(f)), "Diploma > Anexo", "2014-01-16"));
+  writeCode(db, "CIRC", versions, { name: "Código do IRC", legisId: "571007", url: "https://dre/circ", eli: "", consolidatedOn: "2025-12-30" });
+  const old = new Client({ name: "t", version: "1" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await createServer(new Store(db), "test").connect(a);
+  await old.connect(b);
+  const ask = async (name: string, args: Record<string, unknown>) => ((await old.callTool({ name, arguments: args })).content as { text: string }[])[0].text;
+  for (const text of [await ask("get_article", { code: "CIRC", article: "87", as_of: "2014-06-30" }), await ask("article_history", { code: "CIRC", article: "87" })]) {
+    assert.match(text, /DRE doesn't record Lei n\.º 82-B\/2014/);
+    assert.match(text, /from 2014-01-21 is wrong before that date[^\n]*only from 2015-01-01/);
+    assert.doesNotMatch(text, /corrected|text shown for 2014 is the one before/);
+  }
+});
