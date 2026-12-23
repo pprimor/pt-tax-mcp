@@ -233,3 +233,31 @@ test("CIRC: transitional provisions after the text are notes, and a note that no
   assert.match(circ("48", "48").portal.notes, /Lei n\.º 21\/2021/);
   assert.equal(circ("60", "60").portal.notes, "");
 });
+
+const page = (...lines: string[]) => parseArticlePage(`<div id="BODYCONTENT"><p>Artigo 5.º</p><p>Titulo</p>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`, "u")!;
+
+test("the article goes on after a note in the middle of it", () => {
+  const { portal } = circ("48", "48");
+  assert.match(portal.text, /^b\*\) Os bens em que seja reinvestido/m);
+  assert.match(portal.text, /^10 - Não são suscetíveis/m);
+  assert.doesNotMatch(portal.text, /Lei n\.º 21\/2021/);
+  assert.match(portal.notes, /^\(\*\) - Nos termos da Lei n\.º 21\/2021,[^]*retroagem a 1 de janeiro de 2020\.\)$/);
+  const two = page("1 - Um:", "e) E;", "Nota: entra em vigor em 2020.", "f) F;", "j) J;", "Nota: outra.", "l) L.", "2 - Dois.");
+  assert.equal(two.text, "1 - Um:\n\ne) E;\n\nf) F;\n\nj) J;\n\nl) L.\n\n2 - Dois.");
+  assert.equal(two.notes, "Nota: entra em vigor em 2020.\n\nNota: outra.");
+});
+
+test("numbered paragraphs of a quoted transitional rule stay in the notes", () => {
+  // Restarting, jumping, or, inside a quotation, looking like the article's next paragraph (CIRS 12-A)
+  assert.equal(page("1 - Um.", "2 - Dois.", "Nota: Artigo 9.º da Lei n.º 1/2020:", "1 - Regra.", "3 - Outra.").text, "1 - Um.\n\n2 - Dois.");
+  assert.equal(page("1 - Um.", "2 - Dois.", "Nota: Artigo 9.º da Lei n.º 1/2020:", "7 - Regra.").text, "1 - Um.\n\n2 - Dois.");
+  assert.equal(page("1 - Um.", "2 - Dois.", "Nota: Artigo 236.º:", "“Disposição transitória", "[…]", "3 - Regra.").text, "1 - Um.\n\n2 - Dois.");
+  assert.equal(page("1 - Um.", "Nota: Artigo 9.º:", "a) Regra.").text, "1 - Um.");
+});
+
+test("a transitional rule after a dropped link note is kept", () => {
+  const link = "Nota: consulte aqui o mesmo artigo na redação anterior";
+  for (const rule of ["(*) As alterações introduzidas pela Lei n.º 7-A/2016 aplicam-se às participações detidas.", "Disposição transitória: aplica-se a 2016.", "(*) Nos termos da Lei n.º 21/2021, fica suspenso o prazo."]) {
+    assert.equal(page("1 - Um.", link, rule).notes, rule);
+  }
+});

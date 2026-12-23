@@ -127,8 +127,8 @@ export function parseArticlePage(html: string, url: string, article?: string): P
 }
 
 /**
- * Compare DRE's text with a Portal article. Portal's notes may hold part of the body (a mid-article
- * "Nota" pushes what follows into the notes), so every DRE number must appear in Portal's text or
+ * Compare DRE's text with a Portal article. Portal's notes may hold part of the body (when it isn't
+ * clear that the article goes on after a note in the middle of it), so every DRE number must appear in Portal's text or
  * notes, and every number in Portal's text must appear in DRE; numbers only in the notes are expected.
  */
 export function comparePortal(dre: string, portal: Pick<PortalArticle, "text" | "notes">): Comparison {
@@ -144,13 +144,52 @@ export function comparePortal(dre: string, portal: Pick<PortalArticle, "text" | 
 // Lei n.º 7-A/2016 … aplicam-se às …", "(*) - Nos termos da Lei n.º 21/2021, …" (the last only with its footnote marker).
 const NOTE = /^[\s*()-]*(?:Nota\b|Norma transit[óo]ria|Disposi[çc][ãa]o transit[óo]ria|Produ[çc][ãa]o de efeitos|As altera[çc][õo]es introduzidas pel[ao] [^\n]*aplicam-se)|^[\s*]*\(\*+\)[\s-]*Nos termos d/i;
 
+/** The number or letter that starts a paragraph: "2 — …", "4(*)— …", "b) …", "b*) …". */
+function label(line: string): { number?: number; letter?: string } | null {
+  const number = /^[\s*]*(\d+)\s*(?:\(\*+\))?\s*[-—–]/.exec(line)?.[1];
+  if (number) return { number: Number(number) };
+  const letter = /^[\s*]*([a-z])\s*\**\s*\)/.exec(line)?.[1];
+  return letter ? { letter } : null;
+}
+
+/**
+ * Where the article goes on after a note in the middle of it, or -1. It does if the first numbered paragraph after the
+ * note is the one due in the body. Those of a transitional rule start again or jump; if quoted, they are never the article's.
+ */
+function resumesAt(body: string[], note: string[]): number {
+  const at = note.findIndex((l, i) => i > 0 && label(l));
+  if (at < 0) return -1;
+  const before = note.slice(0, at).join("\n");
+  const count = (re: RegExp) => before.match(re)?.length ?? 0;
+  if (count(/“/g) > count(/”/g) || count(/"/g) % 2) return -1;
+  let number: number | undefined, letter: string | undefined;
+  for (const l of body.map(label)) {
+    if (l?.number) [number, letter] = [l.number, undefined];
+    else if (l?.letter) letter = l.letter;
+  }
+  const next = label(note[at])!;
+  // The alphabet of older laws has no k, w or y.
+  const due = letter && [1, 2].map((n) => String.fromCharCode(letter!.charCodeAt(0) + n)).slice(0, /[jvx]/.test(letter) ? 2 : 1);
+  return (next.number ? number !== undefined && next.number === number + 1 : due && due.includes(next.letter!)) ? at : -1;
+}
+
 /** Split an article's body from Portal's notes, and tell whether Portal shows it as revoked. */
 function withNotes(article: string, heading: string, rest: string[], url: string): PortalArticle {
-  // Notes come after the body.
-  const n = rest.findIndex((l) => NOTE.test(l));
-  const text = (n < 0 ? rest : rest.slice(0, n)).join("\n").trim();
+  // Notes come after the body, or in the middle of it.
+  const body: string[] = [], found: string[] = [];
+  while (rest.length) {
+    const n = rest.findIndex((l) => NOTE.test(l));
+    body.push(...(n < 0 ? rest : rest.slice(0, n)));
+    if (n < 0) break;
+    const next = rest.findIndex((l, i) => i > n && NOTE.test(l));
+    const note = rest.slice(n, next < 0 ? undefined : next);
+    const resumes = resumesAt(body, note);
+    found.push((resumes < 0 ? note : note.slice(0, resumes)).join("\n"));
+    rest = rest.slice(n + (resumes < 0 ? note.length : resumes));
+  }
+  const text = body.join("\n").trim();
   // Keep real notes (transitional provisions); drop the "see the pre-2015 wording here" link note.
-  const notes = n < 0 ? "" : rest.slice(n).join("\n").split(/\n(?=[\s*()-]*(?:Nota\b|Norma transit|Produ[çc][ãa]o de efeitos))/i)
+  const notes = found
     .filter((note) => !/consulte aqui o mesmo artigo|^[\s*]*Nota - O CIRC foi republicado [^\n]*mantendo a reda[çc][ãa]o deste artigo\.?[\s*]*$/i.test(note)).join("\n").trim();
   // "(* Revogado pela Lei n.º 2/2014 …)"; "(O CIRC foi republicado pela Lei n.º 2/2014 - 16/01, mantendo a revogação deste artigo …)"
   const revoked = /^[*\s(]*(?:revogad[oa]\b|O CIRC foi republicado [^\n]*mantendo a revoga[çc][ãa]o deste artigo)/i.test(text) && !/^\s*\d+\s*-/m.test(withoutAnnotations(text));
