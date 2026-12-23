@@ -108,7 +108,10 @@ export function articlesOf(data: any, root: string, base?: string, named: NamedF
     const from = n?.from ?? "";
     const history = ((frag.AlteracoesList?.List ?? []).map(parseAmendment).filter(Boolean) as Amendment[])
       .filter((h) => (h.inForce ?? h.effectsFrom ?? h.published) >= from);
-    const own = c.AssociacaoDescription ? parseAmendment(c.AssociacaoDescription) : null;
+    let own = c.AssociacaoDescription ? parseAmendment(c.AssociacaoDescription) : null;
+    const published = day(v.DataVersao) ?? day(c.DataVersao) ?? "";
+    // The snapshot at the base text's date labels an undated text with its article's latest amendment, published long after it.
+    if (own && !day(v.DataEntradaVigor) && published && own.published > published) own = null;
     const latest = [...history].sort((a, b) => (b.inForce ?? b.published).localeCompare(a.inForce ?? a.published))[0] ?? null;
     const inferred = !own && !day(v.DataEntradaVigor);
     const changedBy = own ?? (inferred ? latest : null);
@@ -117,7 +120,6 @@ export function articlesOf(data: any, root: string, base?: string, named: NamedF
       changedBy.url = history.find((h) => h.diploma === changedBy.diploma && h.published === changedBy.published)?.url ?? null;
     }
     const text = htmlToMarkdown(v.Texto ?? "");
-    const published = day(v.DataVersao) ?? day(c.DataVersao) ?? "";
     const inForceFrom = day(v.DataEntradaVigor) ?? changedBy?.inForce ?? changedBy?.effectsFrom ?? changedBy?.published ?? base ?? published;
     if (inForceFrom < from) continue;
     out.push({

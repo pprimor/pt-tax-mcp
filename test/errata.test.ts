@@ -39,12 +39,13 @@ test("every EBF erratum names a DRE version that is current in the recorded cons
   assert.deepEqual(staleErrata(new Store(db), [typo]), [typo], "an older version DRE doesn't have is reported too");
 });
 
-test("the CIRC erratum names the DRE version that is current in the recorded consolidation", () => {
+test("every CIRC erratum names a DRE version that is current in the recorded consolidation", () => {
   const db = openDb(":memory:");
-  writeCode(db, "CIRC", articlesOf(JSON.parse(fixture("circ-current.json")), "Diploma > Anexo", "2014-01-16"),
+  const versions = ["circ-20141231.json", "circ-20160330.json", "circ-current.json"].flatMap((f) => articlesOf(JSON.parse(fixture(f)), "Diploma > Anexo", "2014-01-16"));
+  writeCode(db, "CIRC", versions,
     { name: "CIRC", legisId: "571007", url: "https://dre/circ", eli: "", consolidatedOn: "2025-12-30" });
   const circ = ERRATA.filter((e) => e.code === "CIRC");
-  assert.deepEqual(circ.map((e) => e.article), ["9"]);
+  assert.deepEqual(circ.map((e) => e.article).sort(), ["10", "51", "53", "60", "9"]);
   assert.deepEqual(staleErrata(new Store(db), circ), []);
 });
 

@@ -77,19 +77,20 @@ on a frequently amended article shows it quickly.
   per-article versions. Read through the site's own JSON services, the way LawAgents/pt figured out
   ([LawAgents/pt](https://github.com/LawAgents/pt), MIT).
 - **Portal das Finanças**: the Tax Authority's (AT) own consolidation of the current text, used as a cross-check. Amounts must match exactly;
-  Portal's provenance annotations and revocation placeholders are ignored. In December 2026 the two agree on 505 of 524
-  current articles (CIRS 192/195, CIVA 118/124, CIS 71/78, EBF 124/127). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º),
+  Portal's provenance annotations, revocation placeholders and pre-1990-agreement spelling are ignored. In December 2026 the two agree on 662 of 695
+  current articles (CIRS 192/195, CIRC 157/171, CIVA 118/124, CIS 71/78, EBF 124/127). The rest are DRE omitting a table that Portal has (CIRS 68.º-A, 100.º; CIRC 87.º-A, 105.º-A),
   Portal notes inline in the text, Portal not yet showing a recent amendment (CIRS 78.º-A, Lei 67/2026: `get_article` says DRE's text is the newer one when the
   dates show it), and real differences:
   CIVA 78.º n.º 8; CIS 7.º n.º 6, which DRE has and Portal doesn't; and the Tabela Geral, where DRE's verba 29.2 runs into
   verba 30 and Portal writes 17.2.4's rate as "0.141". `node bin/compare.ts` prints the current report.
 - **Known errors in DRE's consolidation** are listed in `src/errata.ts`, each with the evidence from the amending law:
-  CIVA 18.º is missing n.º 7, which DL 33/2025 kept unchanged, CIVA 1.º has alínea d) twice, and EBF 59.º-D n.º 12 misses
-  Lei 110/2017's amendment (130 % instead of 140 %). For these, `get_article`
+  CIVA 18.º is missing n.º 7, which DL 33/2025 kept unchanged, CIVA 1.º has alínea d) twice, EBF 59.º-D n.º 12 misses
+  Lei 110/2017's amendment (130 % instead of 140 %), and CIRC 9.º, 10.º, 51.º, 53.º and 60.º miss or garble later amendments. For these, `get_article`
   says what is wrong and quotes Portal's text (for a past version with the same error, it names the law to read). Each entry names the faulty DRE version; when DRE replaces it, the ingester
   warns, so the entry can be checked and removed.
-- **Mistyped dates in DRE** are listed there too, and corrected when the snapshot is built: DRE has Lei 83-C/2013 revoking
-  EBF 32.º and 42.º from 2004 instead of 2014, which made them look in force today. Answers that show a corrected date say so.
+- **Errors in DRE's amendment records** are listed there too, and corrected when the snapshot is built: mistyped dates (Lei 83-C/2013
+  revoking EBF 32.º and 42.º from 2004 instead of 2014), a revocation of another law's article (CIRC 9.º), and an amendment
+  DRE doesn't record (Lei 82-B/2014, which lowered the CIRC 87.º rate from 23 % to 21 % in 2015). Answers that depend on a correction say so.
 
 Consolidated texts have no legal value. Always confirm in the Diário da República before relying on one.
 

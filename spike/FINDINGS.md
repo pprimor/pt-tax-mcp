@@ -122,5 +122,17 @@ nothing in substance.
 | 9.º | Shown as revoked by DL 162/2014 | Its art. 7.º revokes art. 9.º of Lei 2/2014 (the republishing law), not of the code |
 | 9.º | Still has the 2014 wording: misses Lei 7-A/2016 (n.º 4), DL 163/2019 (n.º 1 c) and d)) and Lei 82/2023 (n.º 1 d)) | The laws, and Portal's `CIRC_2R/Pages/irc9.aspx`. DRE applied DL 163/2019 to art. 9.º of Lei 2/2014 ("Diploma > Artigo 9.º") |
 
-The first is in `MISDATED`, the second in `MISATTRIBUTED` and the third in `ERRATA` (`src/errata.ts`). The snapshot has no
-Portal texts for the CIRC, so the erratum quotes the correct wording itself. No other article of Lei 2/2014 has later changes.
+| 87.º | Has the 21 % rate from 2014-01-21, under Declaração de Retificação 18/2014, which only reworded n.º 3 | Lei 2/2014 has 23 %; Lei 82-B/2014, art. 192.º, lowered it from 2015-01-01 and is absent from DRE's amendment list |
+| 53.º n.º 2 | Since 2015, alínea a) in Lei 82-C/2014's wording ("doze períodos") in the place of the opening words | Lei 82-C/2014, art. 2.º; Lei 7-A/2016, art. 133.º; Lei 24-D/2022, art. 227.º |
+| 10.º | Misses Lei 36/2021 (n.º 1 a) and c), n.º 3 a)) | Lei 36/2021, art. 12.º, in force 2021-07-01 |
+| 60.º n.º 2 | In force; revoked from 2023-01-01 | Lei 24-D/2022, art. 281.º |
+| 51.º n.º 6 | Alíneas a) to c) missing since Lei 82-A/2023 | Lei 82-A/2023, art. 3.º, leaves them unchanged ("a) [...]") |
+| 87.º-A, 105.º-A | Tables omitted ("ver documento original") | Portal has them |
+
+92.º is in `MISDATED`, 9.º's revocation in `MISATTRIBUTED`, 87.º in `UNRECORDED` and the others in `ERRATA` (`src/errata.ts`).
+No other article of Lei 2/2014 has later changes. All but the first three rows came from comparing the CIRC with Portal: its
+current text, and the amending laws each article's page lists against DRE's list. Past versions have no such check.
+
+The snapshot at a code's base date labels its undated texts with each article's latest amendment (74 CIRC articles). Later
+snapshots repeat most of them without it, but not those amended before the next snapshot, whose base text was dated years later.
+`articlesOf` ignores a label published after the text.

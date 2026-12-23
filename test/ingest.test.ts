@@ -74,15 +74,12 @@ test("EBF: a new amendment to an article older than the republication joins its 
   assert.deepEqual((new Store(db).amendments("EBF", "1") as any[]).map((a) => a.diploma), ["Lei n.º 99/2026", "Decreto-Lei n.º 198/2001"]);
 });
 
-/**
- * CIRC as recorded: arts. 9.º and 92.º at each date they changed on, up to 2016. The base text is from the
- * 2014-03-13 snapshot: DRE's 2014-01-16 one labels it with the latest amendment, and ingestion keeps the later copy.
- */
+/** CIRC as recorded: arts. 9.º, 53.º, 87.º and 92.º at each date they changed on, up to 2016; the current text for later dates. */
 function recordedCirc() {
   return {
     consolidatedInfo: async () => ({ DiplomaFrag: { DiplomaLegisId: "571007", ELI: "eli" }, DiarioRepublica: { DataPublicacao: "2014-01-16T00:00:00Z" } }),
     consolidated: async (_: string, date?: string) =>
-      fixture(date === "2014-01-16" ? "circ-20140313" : date === "2014-10-31" ? "circ-20141031" : date === "2016-03-30" ? "circ-20160330" : "circ-current"),
+      fixture(date === "2014-01-16" ? "circ-20140116" : date === "2014-03-13" ? "circ-20140313" : date === "2014-12-31" ? "circ-20141231" : date === "2014-10-31" ? "circ-20141031" : date === "2016-03-30" ? "circ-20160330" : "circ-current"),
   } as unknown as Dre;
 }
 
@@ -108,4 +105,34 @@ test("CIRC: when DRE removes the false revocation, the correction is reported as
   };
   const r = await ingestCode(dre, findCode("CIRC")!, () => {});
   assert.deepEqual(r.warnings.filter((w) => /errata\.ts/.test(w)).map((w) => w.split(":")[0]), ["CIRC 9"]);
+});
+
+test("CIRC 87: the 23 % rate of 2014 and Lei 82-B/2014's 21 % from 2015, though DRE merges the two", async () => {
+  const r = await ingestCode(recordedCirc(), findCode("CIRC")!, () => {});
+  const db = openDb(":memory:");
+  writeCode(db, "CIRC", r.versions, r.info);
+  const store = new Store(db);
+  const rate = (asOf: string) => store.article("CIRC", "87", asOf)!.inForce!.text.match(/taxa do IRC é de (\d+) %/)![1];
+  assert.deepEqual(["2014-01-16", "2014-12-31", "2015-01-01", "2016-06-30"].map(rate), ["23", "23", "21", "21"]);
+  const v = store.article("CIRC", "87", "2015-06-30")!.inForce!;
+  assert.deepEqual([v.changed_by, v.published, v.changed_by_url], ["Lei n.º 82-B/2014", "2014-12-31", "/dr/detalhe/lei/82-b-2014-66016527"]);
+  const diplomas = (store.amendments("CIRC", "87") as any[]).map((a) => a.diploma);
+  assert.equal(diplomas.filter((d) => d === "Lei n.º 82-B/2014").length, 1);
+  assert.ok(diplomas.includes("Declaração de Retificação n.º 18/2014"));
+  assert.deepEqual(r.warnings.filter((w) => /errata\.ts/.test(w)), []);
+});
+
+test("CIRC 87: when DRE records Lei 82-B/2014 itself, the correction is not applied and is reported as obsolete", async () => {
+  const dre = recordedCirc(), consolidated = dre.consolidated.bind(dre);
+  dre.consolidated = async (id: string, date?: string) => {
+    const data = await consolidated(id, date);
+    for (const x of data.LegConsBase.List) {
+      if (x.FragmentoVersao.Tituo === "Artigo 87.º" && x.AlteracoesList?.List?.length) {
+        x.AlteracoesList.List.push("Alterado pelo/a Artigo 192.º do/a [L]Lei n.º 82-B/2014  - Diário da República n.º 252/2014, 1º Suplemento, Série I de 2014-12-31[/L], em vigor a partir de 2015-01-01");
+      }
+    }
+    return data;
+  };
+  const r = await ingestCode(dre, findCode("CIRC")!, () => {});
+  assert.deepEqual(r.warnings.filter((w) => /errata\.ts/.test(w)).map((w) => w.split(":")[0]), ["CIRC 87"]);
 });
