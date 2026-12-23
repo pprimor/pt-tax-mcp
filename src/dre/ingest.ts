@@ -1,7 +1,7 @@
 // Fetch every version of a code's articles from DRE: one consolidation snapshot per publication
 // date in the code's amendment history (DRE's date selector is by publication, not entry into force).
 import type { CodeSource } from "../codes.ts";
-import { correctDates, MISDATED } from "../errata.ts";
+import { correctDates, dropMisattributed, MISATTRIBUTED, MISDATED } from "../errata.ts";
 import { type Dre, dreUrl, ServiceChanged } from "./client.ts";
 import { type ArticleVersion, articlesOf, publicationDates } from "./parse.ts";
 
@@ -19,7 +19,9 @@ export async function ingestCode(dre: Dre, code: CodeSource, log: (m: string) =>
   const warnings: string[] = [];
 
   const fixes = MISDATED.filter((m) => m.code === code.id), applied = new Set<string>();
+  const misattributed = MISATTRIBUTED.filter((m) => m.code === code.id), dropped = new Set<string>();
   const parse = (data: any) => {
+    for (const m of dropMisattributed(data, code.dre.root, misattributed)) dropped.add(m.article);
     for (const f of correctDates(data, code.dre.root, fixes)) applied.add(f.article);
     return articlesOf(data, code.dre.root, basePublished, code.dre.named);
   };
@@ -44,6 +46,9 @@ export async function ingestCode(dre: Dre, code: CodeSource, log: (m: string) =>
   }
   for (const f of fixes.filter((f) => !applied.has(f.article))) {
     warnings.push(`${code.id} ${f.article}: DRE no longer misdates ${f.diploma} to ${f.wrong}, as src/errata.ts says. Check and delete the entry.`);
+  }
+  for (const m of misattributed.filter((m) => !dropped.has(m.article))) {
+    warnings.push(`${code.id} ${m.article}: DRE no longer has the change by ${m.diploma} that src/errata.ts leaves out. Check and delete the entry.`);
   }
   if (code.dre.since) {
     // Earlier amendments may be of another article that had the number. Keep the one behind a wording that outlived them.

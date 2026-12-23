@@ -39,6 +39,15 @@ test("every EBF erratum names a DRE version that is current in the recorded cons
   assert.deepEqual(staleErrata(new Store(db), [typo]), [typo], "an older version DRE doesn't have is reported too");
 });
 
+test("the CIRC erratum names the DRE version that is current in the recorded consolidation", () => {
+  const db = openDb(":memory:");
+  writeCode(db, "CIRC", articlesOf(JSON.parse(fixture("circ-current.json")), "Diploma > Anexo", "2014-01-16"),
+    { name: "CIRC", legisId: "571007", url: "https://dre/circ", eli: "", consolidatedOn: "2025-12-30" });
+  const circ = ERRATA.filter((e) => e.code === "CIRC");
+  assert.deepEqual(circ.map((e) => e.article), ["9"]);
+  assert.deepEqual(staleErrata(new Store(db), circ), []);
+});
+
 const FIX: Misdated = { code: "EBF", article: "42", diploma: "Lei n.º 83-C/2013", wrong: "2004-01-01", right: "2014-01-01", evidence: "y" };
 
 test("a date DRE mistyped is corrected in the version and in its history", () => {

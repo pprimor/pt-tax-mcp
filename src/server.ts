@@ -2,7 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { type Store, type Version, normalizeArticle } from "./store/query.ts";
-import { ERRATA, erratumFor, MISDATED } from "./errata.ts";
+import { ERRATA, erratumFor, MISATTRIBUTED, MISDATED } from "./errata.ts";
 import { comparePortal, whichIsNewer } from "./portal/scrape.ts";
 import { dreUrl } from "./dre/client.ts";
 import { NAMED } from "./dre/parse.ts";
@@ -77,7 +77,7 @@ export function createServer(store: Store, version: string): McpServer {
       "",
       v.text,
     ];
-    out.push(...misdatedNotes(c, a, [v]));
+    out.push(...misdatedNotes(c, a, [v]), ...misattributedNotes(c, a));
     if (v.in_force_unknown) {
       out.push("", `> ⚠ DRE gives no entry-into-force date for ${link(v.changed_by, v.changed_by_url)}; ` +
         `the start date shown is its publication date. Check the law's own entry-into-force article. ` +
@@ -124,6 +124,7 @@ export function createServer(store: Store, version: string): McpServer {
         [v.revoked && "revogado", v.incomplete && "texto incompleto no DRE", v.effects_from && `efeitos ${v.effects_from}`].filter(Boolean).join(", ") + " |"),
       ...(note ? ["", `> ⚠ ${note}`] : []),
       ...misdatedNotes(c, a, versions),
+      ...misattributedNotes(c, a),
       ...ERRATA.flatMap((e) => {
         const affected = versions.filter((v) => erratumFor(c, a, v.id) === e);
         return affected.length ? ["", `> ⚠ Known error in DRE's text of ${affected.map(range).join(", ")}: ${e.issue} ${e.evidence}`] : [];
@@ -228,6 +229,12 @@ function misdatedNotes(code: string, article: string, shown: Version[]): string[
     .flatMap((m) => ["", `> ⚠ DRE dates ${m.diploma}'s change to this article ${m.wrong}; the date shown here, ${m.right}, is corrected. ${m.evidence}`]);
 }
 
+/** Say which amendment DRE records on this article was left out, and why. */
+function misattributedNotes(code: string, article: string): string[] {
+  return MISATTRIBUTED.filter((m) => m.code === code && m.article === article)
+    .flatMap((m) => ["", `> ⚠ DRE records this article as "${m.kind}" by ${m.diploma}; that is an error and is left out here. ${m.evidence}`]);
+}
+
 /**
  * Compare the current DRE text with Portal das Finanças and say so either way. Portal's notes
  * (usually the amending law's transitional provisions) are always shown: they are often what
@@ -235,7 +242,11 @@ function misdatedNotes(code: string, article: string, shown: Version[]): string[
  */
 function portalCheck(store: Store, code: string, article: string, v: Version): string[] {
   const p = store.portal(code, article);
-  if (!p) return [];
+  if (!p) {
+    const known = erratumFor(code, article, v.id);
+    return known ? ["", "## ⚠ Known error in DRE's consolidation", `${known.issue} ${known.evidence}`,
+      "Don't quote the affected part of the text above; quote the wording given here for the date in question."] : [];
+  }
   const read = `${p.url}, read ${p.retrieved_at.slice(0, 10)}`;
   const notes = p.notes ? ["", "## Notes from Portal das Finanças", p.notes] : [];
   if (p.revoked && !v.revoked) {

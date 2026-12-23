@@ -9,7 +9,7 @@ import { createServer } from "../src/server.ts";
 import { parseIasPortaria } from "../src/dre/ias.ts";
 import { openDb, setPortalPaths, writeCode, writeIas, writePortal } from "../src/store/db.ts";
 import { findCode } from "../src/codes.ts";
-import { correctDates, MISDATED } from "../src/errata.ts";
+import { correctDates, dropMisattributed, MISATTRIBUTED, MISDATED } from "../src/errata.ts";
 import { parseIndexPaths } from "../src/portal/scrape.ts";
 import { Store } from "../src/store/query.ts";
 
@@ -71,6 +71,14 @@ before(async () => {
     parseArticlePage(fixture("portal-ebf25.html"), "https://portal/ebf25.aspx")!,
     { article: "42", heading: "", text: "(Revogado pela lei n.º 83-C/2013 - 31/12)", notes: "", revoked: true, url: "https://portal/ebf42.aspx" },
   ]);
+  const circVersions = ["circ-20140313.json", "circ-20141031.json", "circ-20160330.json", "circ-current.json"].flatMap((f) => {
+    const data = JSON.parse(fixture(f));
+    dropMisattributed(data, "Diploma > Anexo", MISATTRIBUTED);
+    correctDates(data, "Diploma > Anexo", MISDATED.filter((m) => m.code === "CIRC"));
+    return articlesOf(data, "Diploma > Anexo", "2014-01-16");
+  });
+  // No Portal texts: the snapshot has none for the CIRC.
+  writeCode(db, "CIRC", circVersions, { name: "Código do IRC", legisId: "571007", url: "https://dre/circ", eli: "", consolidatedOn: "2025-12-30" });
   writeIas(db, [parseIasPortaria(JSON.parse(fixture("ias-2017.json")), 2017), parseIasPortaria(JSON.parse(fixture("ias-2026.json")), 2026)]);
   const server = createServer(new Store(db), "test");
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -289,4 +297,29 @@ test("EBF: contents and search before the 2008 republication say why articles ar
   assert.doesNotMatch((await call("search", { query: "benefícios fiscais", code: "EBF" })).text, /renumbered/);
   assert.doesNotMatch((await call("search", { query: "benefícios fiscais", code: "CIRS", as_of: "2007-06-01" })).text, /renumbered/);
   assert.match((await call("table_of_contents", { code: "NOPE" })).text, /Unknown code/);
+});
+
+test("CIRC 9: the known error is reported although there is no Portal text, with the wording of each law", async () => {
+  const { text } = await call("get_article", { code: "CIRC", article: "9" });
+  assert.match(text, /Em vigor:\*\* 2016-03-31 → hoje .*Lei n\.º 7-A\/2016/);
+  assert.match(text, /## ⚠ Known error in DRE's consolidation/);
+  for (const law of ["7-A/2016", "163/2019", "82/2023"]) assert.ok(text.includes(law), law);
+  assert.match(text, /incluindo os juros decorrentes da remuneração de dívida pública/);
+  assert.doesNotMatch(text, /Portal das Finanças has the correct text/);
+});
+
+test("CIRC 9 is in force in 2015, and the false revocation is disclosed", async () => {
+  const { text } = await call("get_article", { code: "CIRC", article: "9", as_of: "2015-06-30" });
+  assert.match(text, /Em vigor:\*\* 2014-01-16 → 2016-03-30/);
+  assert.doesNotMatch(text, /\*\*Revogado\*\*|Known error/);
+  assert.match(text, /DRE records .*Decreto-Lei n\.º 162\/2014.* left out/);
+  assert.match((await call("article_history", { code: "CIRC", article: "9" })).text, /left out/);
+});
+
+test("CIRC 92: DL 162/2014's wording starts on 2014-11-05", async () => {
+  const before = await call("get_article", { code: "CIRC", article: "92", as_of: "2014-11-04" });
+  assert.doesNotMatch(before.text, /DLRR/);
+  const after = await call("get_article", { code: "CIRC", article: "92", as_of: "2014-11-05" });
+  assert.match(after.text, /DLRR/);
+  assert.match(after.text, /the date shown here, 2014-11-05, is corrected/);
 });
