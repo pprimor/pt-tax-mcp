@@ -153,3 +153,10 @@ test("CIS: a Tabela Geral version before the cut-off is not served", () => {
   // Without the named fragment, nothing outside the root is read.
   assert.ok(!articlesOf(fixture("cis-current"), "Diploma > Anexo I").some((a) => a.article === "TGIS"));
 });
+
+test("a base text DRE labels with a later amendment is still the base text", () => {
+  // DRE's snapshot at the publication date gives art. 87.º's 2014 wording the amendment of Lei 45-A/2024.
+  const v = articlesOf(fixture("circ-20140116"), ROOT, "2014-01-16").find((a) => a.article === "87")!;
+  assert.match(v.text, /23 %/);
+  assert.deepEqual([v.inForceFrom, v.changedBy], ["2014-01-16", null]);
+});

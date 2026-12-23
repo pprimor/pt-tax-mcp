@@ -83,7 +83,7 @@ const LOOSE_PROVENANCE = new RegExp(
 // Portal's abbreviation in the Tabela Geral do Selo: "Red.Lei nº 12-A/2010, de 30/06)", sometimes without either paren;
 // also "(Red.Decl.Rectificação nº 4/2004, de 9 de Janeiro)".
 const ABBREVIATED_PROVENANCE = new RegExp(
-  String.raw`\(?\s*Red\.\s*(?:Lei|Decl\.?\s*Re?c?tifica[çc][ãa]o) n\.?º\s*[\d\w-]+\/\d{4},? de \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?| de (?:${MONTH}))\s*\)?`, "gi");
+  String.raw`\(?\s*Red\.\s*(?:da\s+)?(?:Lei|Decl?\.?\s*Re?c?tifica[çc][ãa]o) n\.?º\s*[\d\w-]+\/\d{4},? de \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?| de (?:${MONTH}))\s*\)?`, "gi");
 // A whole line of provenance with no parentheses, possibly bold or led by "-", "*" or "(*)": "**(*) Artigo aditado pela** **Lei n.º 7-A/2016
 // de 30 de março**", " - Artigo aditado pela Lei n.º 24-D/2022, de 30/12", "* Epígrafe alterada pelo Decreto-Lei n.º 41/2016, de 1 de agosto".
 const PROVENANCE_LINE = /^[\s*\-–]*(?:\(\*+\)[\s\-–]*)?(?:Artigo aditado|Aditad[oa]s?|Renumerad[oa]|Reda[çc][ãa]o dada|Ep[ií]grafe alterada)\s*pel[oa]\**(?:\s|(?=Decreto|Lei))[^\n]{0,200}$/gim;
@@ -142,7 +142,14 @@ export function compareTexts(a: string, b: string): Comparison {
 const plain = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 // "8 342" and "8342" are the same amount.
 const numbers = (s: string) => plain(s).replace(/(\d) (?=\d{3}\b)/g, "$1").match(/\d+(?:[.,]\d+)*/g) ?? [];
-const words = (s: string) => plain(s).match(/[a-z]{3,}/g) ?? [];
+// Bodies Portal still calls by their former names, and the spelling before the 1990 agreement ("acção", "excepção",
+// "directo"): both texts lose the consonants it dropped, wherever they are.
+const words = (s: string) => plain(s)
+  .replace(/direc?[cç]ao[\s-]+geral\s+dos\s+impostos/g, "autoridade tributaria e aduaneira")
+  .replace(/direc?tor[\s-]+geral\s+dos\s+impostos/g, "diretor geral da autoridade tributaria e aduaneira")
+  .replace(/ministro\s+das\s+financas/g, "membro do governo responsavel pela area das financas")
+  .replace(/[cp](?=[ct])/g, "")
+  .match(/[a-z]{3,}/g) ?? [];
 
 function minus(a: string[], b: string[]): string[] {
   const left = [...b];

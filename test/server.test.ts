@@ -9,7 +9,7 @@ import { createServer } from "../src/server.ts";
 import { parseIasPortaria } from "../src/dre/ias.ts";
 import { openDb, setPortalPaths, writeCode, writeIas, writePortal } from "../src/store/db.ts";
 import { findCode } from "../src/codes.ts";
-import { correctDates, dropMisattributed, MISATTRIBUTED, MISDATED } from "../src/errata.ts";
+import { addUnrecorded, correctDates, dropMisattributed, MISATTRIBUTED, MISDATED, UNRECORDED } from "../src/errata.ts";
 import { parseIndexPaths } from "../src/portal/scrape.ts";
 import { Store } from "../src/store/query.ts";
 
@@ -71,14 +71,16 @@ before(async () => {
     parseArticlePage(fixture("portal-ebf25.html"), "https://portal/ebf25.aspx")!,
     { article: "42", heading: "", text: "(Revogado pela lei n.º 83-C/2013 - 31/12)", notes: "", revoked: true, url: "https://portal/ebf42.aspx" },
   ]);
-  const circVersions = ["circ-20140313.json", "circ-20141031.json", "circ-20160330.json", "circ-current.json"].flatMap((f) => {
+  const circVersions = ["circ-20140116.json", "circ-20140313.json", "circ-20141031.json", "circ-20141231.json", "circ-20160330.json", "circ-current.json"].flatMap((f) => {
     const data = JSON.parse(fixture(f));
     dropMisattributed(data, "Diploma > Anexo", MISATTRIBUTED);
+    addUnrecorded(data, "Diploma > Anexo", UNRECORDED);
     correctDates(data, "Diploma > Anexo", MISDATED.filter((m) => m.code === "CIRC"));
     return articlesOf(data, "Diploma > Anexo", "2014-01-16");
   });
-  // No Portal texts: the snapshot has none for the CIRC.
   writeCode(db, "CIRC", circVersions, { name: "Código do IRC", legisId: "571007", url: "https://dre/circ", eli: "", consolidatedOn: "2025-12-30" });
+  // Art. 9.º is left without a Portal text, to exercise a known error in a code that has none (RITI).
+  writePortal(db, "CIRC", ["53", "60", "87a"].map((a) => parseArticlePage(fixture(`portal-irc${a}.html`), `https://portal/irc${a}.aspx`)!));
   writeIas(db, [parseIasPortaria(JSON.parse(fixture("ias-2017.json")), 2017), parseIasPortaria(JSON.parse(fixture("ias-2026.json")), 2026)]);
   const server = createServer(new Store(db), "test");
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -322,4 +324,35 @@ test("CIRC 92: DL 162/2014's wording starts on 2014-11-05", async () => {
   const after = await call("get_article", { code: "CIRC", article: "92", as_of: "2014-11-05" });
   assert.match(after.text, /DLRR/);
   assert.match(after.text, /the date shown here, 2014-11-05, is corrected/);
+});
+
+test("CIRC 60: the known error quotes Portal's text for today, but not for a date before the change", async () => {
+  const today = await call("get_article", { code: "CIRC", article: "60" });
+  assert.match(today.text, /Known error in DRE's consolidation[\s\S]*24-D\/2022[\s\S]*Portal das Finanças has the correct text[\s\S]*2 — \(Revogado/);
+  const past = await call("get_article", { code: "CIRC", article: "60", as_of: "2020-06-30" });
+  assert.match(past.text, /Known error in DRE's consolidation/);
+  assert.match(past.text, /from 2023-01-01/);
+  assert.doesNotMatch(past.text, /has the correct text|2 — \(Revogado/);
+});
+
+test("CIRC 53: the known error is reported even though the words and numbers are close to Portal's", async () => {
+  const { text } = await call("get_article", { code: "CIRC", article: "53" });
+  assert.match(text, /Known error in DRE's consolidation/);
+  assert.match(text, /2 - Para efeitos de determinação do rendimento global:/);
+  assert.match((await call("get_article", { code: "CIRC", article: "53", as_of: "2015-06-30" })).text, /Known error[\s\S]*past version has the error too/);
+});
+
+test("CIRC 87-A: Portal supplies the table DRE omits", async () => {
+  const { text } = await call("get_article", { code: "CIRC", article: "87-A" });
+  assert.match(text, /only readable version of the omitted part[\s\S]*35 ?000 ?000/);
+});
+
+test("CIRC 87: the law DRE doesn't record is disclosed, before and after it", async () => {
+  const y2014 = await call("get_article", { code: "CIRC", article: "87", as_of: "2014-06-30" });
+  assert.match(y2014.text, /IRC é de 23 %/);
+  assert.match(y2014.text, /DRE doesn't record Lei n\.º 82-B\/2014/);
+  const y2015 = await call("get_article", { code: "CIRC", article: "87", as_of: "2015-06-30" });
+  assert.match(y2015.text, /IRC é de 21 %[\s\S]*DRE doesn't record Lei n\.º 82-B\/2014/);
+  assert.doesNotMatch((await call("get_article", { code: "CIRC", article: "87" })).text, /DRE doesn't record/);
+  assert.match((await call("article_history", { code: "CIRC", article: "87" })).text, /DRE doesn't record Lei n\.º 82-B\/2014/);
 });

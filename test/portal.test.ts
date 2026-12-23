@@ -213,3 +213,23 @@ test("a revoked paragraph whose note left only its full stop is a placeholder", 
   const portal = "1 - (Revogado pela Lei n.º 83-C/2013, de 31 de Dezembro).\n\n2 - (Revogado pela Lei n.º 83-C/2013, de 31 de Dezembro).\n\n3 - As SCR podem deduzir.";
   assert.equal(comparePortal("1 - (Revogado).\n2 - (Revogado).\n3 - As SCR podem deduzir.", { text: portal, notes: "" }).agree, true);
 });
+
+/** DRE's current text of a CIRC article, and Portal's page for it, as recorded. */
+function circ(article: string, page: string) {
+  const dre = articlesOf(JSON.parse(fixture("circ-current.json")), "Diploma > Anexo", "2014-01-16").find((a) => a.article === article);
+  return { dre, portal: parseArticlePage(fixture(`portal-irc${page}.html`), page)! };
+}
+
+test("CIRC: revocations with a footnote marker, or kept by the republication, are revocations", () => {
+  assert.equal(circ("35", "35").portal.revoked, true);
+  assert.equal(circ("58", "58").portal.revoked, true);
+  assert.equal(circ("60", "60").portal.revoked, false, "only n.º 2 is");
+});
+
+test("CIRC: transitional provisions after the text are notes, and a note that nothing changed is dropped", () => {
+  const c = circ("51-C", "51c").portal;
+  assert.match(c.notes, /As alterações introduzidas pela Lei n\.º 7-A\/2016/);
+  assert.doesNotMatch(c.text, /aplicam-se às participações detidas/);
+  assert.match(circ("48", "48").portal.notes, /Lei n\.º 21\/2021/);
+  assert.equal(circ("60", "60").portal.notes, "");
+});

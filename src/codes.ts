@@ -41,6 +41,7 @@ export const CODES: CodeSource[] = [
     id: "CIRC",
     name: "Código do Imposto sobre o Rendimento das Pessoas Coletivas",
     dre: { tipo: "lei", key: "2014-64205634", root: "Diploma > Anexo" },
+    portal: { folder: "CIRC_2R", index: "circ-codigo-do-irc-indice.aspx", prefix: "irc" },
   },
   {
     // Republished as annex IV of DL 102/2008; the key was found through the ELI redirect

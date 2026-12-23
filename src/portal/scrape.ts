@@ -140,15 +140,20 @@ export function comparePortal(dre: string, portal: Pick<PortalArticle, "text" | 
   return { agree: !onlyInA.length && !onlyInB.length && similarity >= 0.9, onlyInA, onlyInB, similarity };
 }
 
+// "Nota:", "*Norma transitória:", "(**)- Produção de efeitos", "**Disposição transitória**", "(*) As alterações introduzidas pela
+// Lei n.º 7-A/2016 … aplicam-se às …", "(*) - Nos termos da Lei n.º 21/2021, …" (the last only with its footnote marker).
+const NOTE = /^[\s*()-]*(?:Nota\b|Norma transit[óo]ria|Disposi[çc][ãa]o transit[óo]ria|Produ[çc][ãa]o de efeitos|As altera[çc][õo]es introduzidas pel[ao] [^\n]*aplicam-se)|^[\s*]*\(\*+\)[\s-]*Nos termos d/i;
+
 /** Split an article's body from Portal's notes, and tell whether Portal shows it as revoked. */
 function withNotes(article: string, heading: string, rest: string[], url: string): PortalArticle {
-  // Notes ("Nota:", "*Norma transitória:", "(**)- Produção de efeitos") come after the body.
-  const n = rest.findIndex((l) => /^[\s*()-]*(?:Nota\b|Norma transit[óo]ria|Produ[çc][ãa]o de efeitos)/i.test(l));
+  // Notes come after the body.
+  const n = rest.findIndex((l) => NOTE.test(l));
   const text = (n < 0 ? rest : rest.slice(0, n)).join("\n").trim();
   // Keep real notes (transitional provisions); drop the "see the pre-2015 wording here" link note.
   const notes = n < 0 ? "" : rest.slice(n).join("\n").split(/\n(?=[\s*()-]*(?:Nota\b|Norma transit|Produ[çc][ãa]o de efeitos))/i)
-    .filter((note) => !/consulte aqui o mesmo artigo/i.test(note)).join("\n").trim();
-  const revoked = /^[*\s]*\(?\s*revogad[oa]\b/i.test(text) && !/^\s*\d+\s*-/m.test(withoutAnnotations(text));
+    .filter((note) => !/consulte aqui o mesmo artigo|^[\s*]*Nota - O CIRC foi republicado [^\n]*mantendo a reda[çc][ãa]o deste artigo\.?[\s*]*$/i.test(note)).join("\n").trim();
+  // "(* Revogado pela Lei n.º 2/2014 …)"; "(O CIRC foi republicado pela Lei n.º 2/2014 - 16/01, mantendo a revogação deste artigo …)"
+  const revoked = /^[*\s(]*(?:revogad[oa]\b|O CIRC foi republicado [^\n]*mantendo a revoga[çc][ãa]o deste artigo)/i.test(text) && !/^\s*\d+\s*-/m.test(withoutAnnotations(text));
   return { article, heading, text, notes, revoked, url };
 }
 

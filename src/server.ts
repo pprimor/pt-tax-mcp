@@ -2,7 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { type Store, type Version, normalizeArticle } from "./store/query.ts";
-import { ERRATA, erratumFor, MISATTRIBUTED, MISDATED } from "./errata.ts";
+import { ERRATA, erratumFor, MISATTRIBUTED, MISDATED, UNRECORDED } from "./errata.ts";
 import { comparePortal, whichIsNewer } from "./portal/scrape.ts";
 import { dreUrl } from "./dre/client.ts";
 import { NAMED } from "./dre/parse.ts";
@@ -77,7 +77,7 @@ export function createServer(store: Store, version: string): McpServer {
       "",
       v.text,
     ];
-    out.push(...misdatedNotes(c, a, [v]), ...misattributedNotes(c, a));
+    out.push(...misdatedNotes(c, a, [v]), ...misattributedNotes(c, a), ...unrecordedNotes(c, a, [v]));
     if (v.in_force_unknown) {
       out.push("", `> ⚠ DRE gives no entry-into-force date for ${link(v.changed_by, v.changed_by_url)}; ` +
         `the start date shown is its publication date. Check the law's own entry-into-force article. ` +
@@ -92,7 +92,7 @@ export function createServer(store: Store, version: string): McpServer {
         ...r.sameYear.map((o) => `- ${range(o)}: ${link(o.changed_by, o.changed_by_url)}` + (o.effects_from ? `, produz efeitos ${o.effects_from}` : "")),
         "", "If this question is about a tax year, check whether the later amendment applies to the whole year (its transitional/entry-into-force articles). Fetch a version with `as_of`.");
     }
-    if (v.in_force_to === null) out.push(...portalCheck(store, c, a, v));
+    if (v.in_force_to === null) out.push(...portalCheck(store, c, a, v, asOf));
     else {
       // Portal only has the current text, so there is no corrected wording to quote for a past version.
       const erratum = erratumFor(c, a, v.id);
@@ -125,6 +125,7 @@ export function createServer(store: Store, version: string): McpServer {
       ...(note ? ["", `> ⚠ ${note}`] : []),
       ...misdatedNotes(c, a, versions),
       ...misattributedNotes(c, a),
+      ...unrecordedNotes(c, a, versions),
       ...ERRATA.flatMap((e) => {
         const affected = versions.filter((v) => erratumFor(c, a, v.id) === e);
         return affected.length ? ["", `> ⚠ Known error in DRE's text of ${affected.map(range).join(", ")}: ${e.issue} ${e.evidence}`] : [];
@@ -235,16 +236,23 @@ function misattributedNotes(code: string, article: string): string[] {
     .flatMap((m) => ["", `> ⚠ DRE records this article as "${m.kind}" by ${m.diploma}; that is an error and is left out here. ${m.evidence}`]);
 }
 
+/** Say that a law DRE left out was added, for the version it starts and the one before it. */
+function unrecordedNotes(code: string, article: string, shown: Version[]): string[] {
+  return UNRECORDED.filter((u) => u.code === code && u.article === article &&
+    shown.some((v) => v.id === u.dreVersion || (v.in_force_to !== null && v.in_force_to < u.inForce)))
+    .flatMap((u) => ["", `> ⚠ DRE doesn't record ${u.diploma}'s change to this article, in force from ${u.inForce}; the dates shown here are corrected. ${u.evidence}`]);
+}
+
 /**
  * Compare the current DRE text with Portal das Finanças and say so either way. Portal's notes
  * (usually the amending law's transitional provisions) are always shown: they are often what
  * decides which tax years a version applies to.
  */
-function portalCheck(store: Store, code: string, article: string, v: Version): string[] {
+function portalCheck(store: Store, code: string, article: string, v: Version, asOf: string): string[] {
   const p = store.portal(code, article);
+  const erratum = erratumFor(code, article, v.id);
   if (!p) {
-    const known = erratumFor(code, article, v.id);
-    return known ? ["", "## ⚠ Known error in DRE's consolidation", `${known.issue} ${known.evidence}`,
+    return erratum ? ["", "## ⚠ Known error in DRE's consolidation", `${erratum.issue} ${erratum.evidence}`,
       "Don't quote the affected part of the text above; quote the wording given here for the date in question."] : [];
   }
   const read = `${p.url}, read ${p.retrieved_at.slice(0, 10)}`;
@@ -255,13 +263,17 @@ function portalCheck(store: Store, code: string, article: string, v: Version): s
         "Do not rely on either without reading the revoking law.", "", p.text, ...notes];
   }
   if (p.revoked && v.revoked) return ["", `_Portal das Finanças agrees that the article is revoked (${read})._`, ...notes];
-  const cmp = comparePortal(v.text, p);
-  if (cmp.agree) return ["", `_Portal das Finanças agrees (${read})._`, ...notes];
-  const erratum = erratumFor(code, article, v.id);
+  // Before the comparison: a known error may be too small for it to notice.
+  if (erratum?.portalFrom && asOf < erratum.portalFrom) {
+    return ["", "## ⚠ Known error in DRE's consolidation", `${erratum.issue} ${erratum.evidence}`,
+      `For ${asOf}, use the wording in force on that date as described here. Portal das Finanças only has the current text (${p.url}), which is later.`];
+  }
   if (erratum) {
     return ["", "## ⚠ Known error in DRE's consolidation", `${erratum.issue} ${erratum.evidence}`,
       `Portal das Finanças has the correct text (${read}); quote it, not DRE's:`, "", p.text, ...notes];
   }
+  const cmp = comparePortal(v.text, p);
+  if (cmp.agree) return ["", `_Portal das Finanças agrees (${read})._`, ...notes];
   const nums = [
     cmp.onlyInA.length ? `only in DRE: ${cmp.onlyInA.join(", ")}` : "",
     cmp.onlyInB.length ? `only in Portal: ${cmp.onlyInB.join(", ")}` : "",

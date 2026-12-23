@@ -90,3 +90,14 @@ test("Portal's renumbering notes, and a provenance line run into the law's name,
   assert.equal(withoutAnnotations("a) Texto;\n– Renumerado pela Lei n.º 71/2018, de 31/12)\nb) Texto.\nRenumerado pela Lei n.º 71/2018, de 31/12)").replace(/\s+/g, " ").trim(), "a) Texto; b) Texto.");
   assert.equal(withoutAnnotations("(**)Aditados peloDecreto-Lei n.º 167/2026, de 17 de").trim(), "");
 });
+
+test("the older spelling and former names of bodies are not differences", () => {
+  const now = "A Autoridade Tributária e Aduaneira deteta, com exceção das atividades letivas, a receção de ativos por despacho do membro do Governo responsável pela área das finanças.";
+  const before = "A Direcção-Geral dos Impostos detecta, com excepção das actividades lectivas, a recepção de activos por despacho do Ministro das Finanças.";
+  assert.equal(compareTexts(now, before).similarity, 1);
+  assert.ok(compareTexts(now, before.replace("excepção", "inclusão")).similarity < 1);
+});
+
+test("Portal's abbreviated rectification note, verbatim from the CIRC pages", () => {
+  assert.equal(withoutAnnotations("capital social; ou (Red. da Dec.Retificação n.º 18/2014, de 13 de março)").trim(), "capital social; ou");
+});
