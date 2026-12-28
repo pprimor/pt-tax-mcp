@@ -232,13 +232,11 @@ test("CIS: searching a financial operation finds its verba", async () => {
   assert.match(text, /\*\*CIS Tabela Geral do Imposto do Selo\*\*/);
 });
 
-test("get_article: a known error in DRE's consolidation is named, with its evidence and Portal's text", async () => {
+test("CIVA 18: DRE's corrected text has n.º 7, agrees with Portal and carries no warning", async () => {
   const { text } = await call("get_article", { code: "CIVA", article: "18" });
-  assert.match(text, /Known error in DRE's consolidation/);
-  assert.match(text, /omits n\.º 7/);
-  assert.match(text, /Decreto-Lei n\.º 33\/2025/);
-  assert.match(text, /via eletrónica/); // n.º 7, from Portal
-  assert.doesNotMatch(text, /One of the two may be out of date/);
+  assert.match(text, /7 - Sem prejuízo do disposto na verba 2\.1\. da Lista I/);
+  assert.match(text, /Portal das Finanças agrees/);
+  assert.doesNotMatch(text, /Known error/);
 });
 
 test("get_article: when DRE and Portal differ, the dates say which is behind", async () => {

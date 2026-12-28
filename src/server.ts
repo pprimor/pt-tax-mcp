@@ -95,7 +95,7 @@ export function createServer(store: Store, version: string): McpServer {
     if (v.in_force_to === null) out.push(...portalCheck(store, c, a, v, asOf));
     else {
       // Portal only has the current text, so there is no corrected wording to quote for a past version.
-      const erratum = erratumFor(c, a, v.id);
+      const erratum = erratumFor(c, a, v);
       if (erratum) {
         out.push("", "## ⚠ Known error in DRE's consolidation", `${erratum.issue} ${erratum.evidence}`,
           "This past version has the error too. Don't quote the affected part of the text above; read its wording in the law cited.");
@@ -127,7 +127,7 @@ export function createServer(store: Store, version: string): McpServer {
       ...misattributedNotes(c, a),
       ...unrecordedNotes(c, a, versions),
       ...ERRATA.flatMap((e) => {
-        const affected = versions.filter((v) => erratumFor(c, a, v.id) === e);
+        const affected = versions.filter((v) => erratumFor(c, a, v) === e);
         return affected.length ? ["", `> ⚠ Known error in DRE's text of ${affected.map(range).join(", ")}: ${e.issue} ${e.evidence}`] : [];
       }),
       "",
@@ -254,7 +254,7 @@ function unrecordedNotes(code: string, article: string, shown: Version[]): strin
  */
 function portalCheck(store: Store, code: string, article: string, v: Version, asOf: string): string[] {
   const p = store.portal(code, article);
-  const erratum = erratumFor(code, article, v.id);
+  const erratum = erratumFor(code, article, v);
   if (!p) {
     return erratum ? ["", "## ⚠ Known error in DRE's consolidation", `${erratum.issue} ${erratum.evidence}`,
       "Don't quote the affected part of the text above; quote the wording given here for the date in question."] : [];

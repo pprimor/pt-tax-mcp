@@ -1,10 +1,11 @@
 // Errors in DRE's consolidated text, checked against the amending law itself. DRE's consolidation is the
 // authoritative one this server serves, but it isn't infallible: when it is provably wrong, get_article says so
 // and shows Portal das Finanças' text, instead of the generic "one of the two may be out of date".
-// Each entry is tied to the DRE version it describes. When DRE publishes a new version, the ingester reports
-// the entry as stale: check whether DRE fixed the error, then update or delete the entry.
+// Each entry is tied to the DRE version it describes and to the faulty text in it: DRE also corrects a version in
+// place, keeping its id (CIVA 1.º and 18.º, December 2026). When either is gone, the ingester reports the entry as
+// stale: check whether DRE fixed the error, then update or delete the entry.
 import { parseAmendment, parseArticleTitle } from "./dre/parse.ts";
-import type { Store } from "./store/query.ts";
+import type { Store, Version } from "./store/query.ts";
 
 export interface Erratum {
   code: string;
@@ -13,6 +14,8 @@ export interface Erratum {
   dreVersion: string;
   /** Ids of earlier versions with the same error */
   olderVersions?: string[];
+  /** The faulty text, one pattern for each separate error, matched in every version named. The error is reported while any is left. */
+  faulty: RegExp[];
   /** What is wrong in DRE's text */
   issue: string;
   /** How we know, citing the amending law */
@@ -23,24 +26,11 @@ export interface Erratum {
 
 export const ERRATA: Erratum[] = [
   {
-    code: "CIVA",
-    article: "18",
-    dreVersion: "912253825",
-    issue: "DRE's consolidation omits n.º 7 (the rate for electronic services, in the wording of Lei n.º 71/2018): it goes from n.º 6 to n.º 8.",
-    evidence: "Decreto-Lei n.º 33/2025, which gave the article its current wording (art. 2.º), lists \"7 - [...]\": n.º 7 is unchanged and still in force.",
-  },
-  {
-    code: "CIVA",
-    article: "1",
-    dreVersion: "141076947",
-    issue: "DRE's consolidation has alínea d) ('Território terceiro') twice: the current wording (\"Estados-Membros da União Europeia\") and the earlier one (\"Estados membros da Comunidade\").",
-    evidence: "Lei n.º 49/2020 replaced alínea d); DRE added the new wording without removing the old one, which earlier DRE versions show alone.",
-  },
-  {
     code: "EBF",
     article: "59-D",
     dreVersion: "836602135",
     olderVersions: ["114472400", "117596127"],
+    faulty: [/são consideradas em 130 %/],
     issue: "DRE's consolidation has n.º 12 in its original wording (130 %): it misses the amendment that raised it to 140 % and widened the expenses covered, from 2018-01-01.",
     evidence: "Lei n.º 110/2017, art. 2.º, gave n.º 12 its current wording; the later amendments (Leis n.os 114/2017, 71/2018 and 82/2023) leave n.º 12 unchanged (\"12 - [...]\").",
   },
@@ -48,6 +38,11 @@ export const ERRATA: Erratum[] = [
     code: "CIRC",
     article: "9",
     dreVersion: "1179968175",
+    faulty: [
+      /através do Instituto de Gestão da Tesouraria e do Crédito Público/,
+      /artigos 115\.º e 126\.º da Lei n\.º 32\/2002/,
+      /administrados pelas instituições de segurança social\./,
+    ],
     portalFrom: "2024-01-01",
     issue: "DRE's consolidation still has the 2014 wording and misses three amendments. " +
       "From 2016-03-31, n.º 4 reads: \"O Estado, atuando através da Agência de Gestão da Tesouraria e da Dívida Pública - IGCP, E. P. E., está isento de IRC no que respeita a rendimentos de capitais decorrentes de operações de swap, operações cambiais a prazo e operações de reporte de valores mobiliários, tal como são definidos para efeitos de IRS.\" " +
@@ -60,6 +55,11 @@ export const ERRATA: Erratum[] = [
     code: "CIRC",
     article: "10",
     dreVersion: "105706483",
+    faulty: [
+      /a\) As pessoas coletivas de utilidade pública administrativa;/,
+      /c\) As pessoas coletivas de mera utilidade pública/,
+      /que justificaram o respetivo reconhecimento da qualidade de utilidade pública/,
+    ],
     portalFrom: "2021-07-01",
     issue: "DRE's consolidation misses an amendment: from 2021-07-01, n.º 1, alínea a) is revoked; alínea c) reads: \"As pessoas coletivas com estatuto de utilidade pública que prossigam, exclusiva ou predominantemente, fins científicos ou culturais, de caridade, assistência, beneficência, solidariedade social, defesa do meio ambiente e interprofissionalismo agroalimentar.\"; " +
       "and n.º 3, alínea a) reads: \"Exercício efetivo, a título exclusivo ou predominante, de atividades dirigidas à prossecução dos fins que justificaram a isenção;\" Until then DRE's text is right.",
@@ -69,6 +69,7 @@ export const ERRATA: Erratum[] = [
     code: "CIRC",
     article: "51",
     dreVersion: "836144694",
+    faulty: [/aos rendimentos das seguintes sociedades:\s*7 -/],
     issue: "DRE's consolidation cuts the list at the end of n.º 6: \"a) Sociedades de desenvolvimento regional; b) Sociedades de investimento; c) Sociedades financeiras de corretagem.\"",
     evidence: "Lei n.º 82-A/2023, which gave n.º 6 its current wording (art. 3.º), leaves its alíneas unchanged (\"a) [...] b) [...] c) [...]\"); DRE's earlier versions have them.",
   },
@@ -77,6 +78,7 @@ export const ERRATA: Erratum[] = [
     article: "53",
     dreVersion: "206093054",
     olderVersions: ["66267079", "105704805"],
+    faulty: [/2 - Os prejuízos fiscais apurados/],
     issue: "In n.º 2, since 2015-01-05, DRE's consolidation has alínea a) in the place of the opening words, \"Para efeitos de determinação do rendimento global:\", in the wording of Lei n.º 82-C/2014 (\"doze períodos de tributação\"). The later wordings of alínea a) were added below without removing it, so its limit of twelve periods seems to still apply.",
     evidence: "Lei n.º 82-C/2014, art. 2.º, leaves the opening words unchanged (\"2 - ...:\") and amends alíneas a) and b); Lei n.º 7-A/2016, art. 133.º, amends both again (five periods), and Lei n.º 24-D/2022, art. 227.º, removes the limit from alínea a).",
   },
@@ -84,24 +86,29 @@ export const ERRATA: Erratum[] = [
     code: "CIRC",
     article: "60",
     dreVersion: "64210701",
+    faulty: [/2 - A notificação a que se refere o número anterior/],
     portalFrom: "2023-01-01",
     issue: "DRE's consolidation has n.º 2 in force; it is revoked from 2023-01-01. Until then DRE's text is right.",
     evidence: "Lei n.º 24-D/2022, art. 281.º, revokes \"o n.º 2 do artigo 60.º [...] do Código do IRC\"; it entered into force on 2023-01-01.",
   },
 ];
 
-export function erratumFor(code: string, article: string, dreVersion: string, errata = ERRATA): Erratum | undefined {
-  return errata.find((e) => e.code === code && e.article === article && (e.dreVersion === dreVersion || e.olderVersions?.includes(dreVersion)));
+/** The known error in a version, if its text still has it. */
+export function erratumFor(code: string, article: string, v: Pick<Version, "id" | "text">, errata = ERRATA): Erratum | undefined {
+  return errata.find((e) => e.code === code && e.article === article &&
+    (e.dreVersion === v.id || e.olderVersions?.includes(v.id)) && e.faulty.some((f) => f.test(v.text)));
 }
 
-/** Errata whose DRE version is no longer the current one, or whose older versions DRE doesn't have. Codes the snapshot doesn't have are skipped. */
+/** Errata that no longer describe DRE's text: the version isn't the current one, an older version is gone, or any
+ *  of the faulty text was corrected in place. Codes the snapshot doesn't have are skipped. */
 export function staleErrata(store: Store, errata = ERRATA): Erratum[] {
   const codes = new Set((store.codes() as { id: string }[]).map((c) => c.id));
   return errata.filter((e) => {
     if (!codes.has(e.code)) return false;
     const history = store.history(e.code, e.article);
-    return !history.some((v) => v.in_force_to === null && v.id === e.dreVersion) ||
-      !!e.olderVersions?.some((id) => !history.some((v) => v.id === id));
+    const stillFaulty = (v?: Version) => !!v && e.faulty.every((f) => f.test(v.text));
+    return !stillFaulty(history.find((v) => v.in_force_to === null && v.id === e.dreVersion)) ||
+      !!e.olderVersions?.some((id) => !stillFaulty(history.find((v) => v.id === id)));
   });
 }
 
